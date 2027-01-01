@@ -73,8 +73,64 @@ function beep(freq = 523, dur = 0.18, delay = 0) {
 const TONE = { tick: 523, work: 659, rest: 392, done: 659 }; // C5, E5, G4
 const halfTone = () => { beep(587, 0.14); beep(587, 0.14, 0.2); };
 
+// ---------- Musiksteuerung: Titel, Fortschritt, ⏮ ⏯ ⏭ ----------
+const svgIcon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  prev: svgIcon('<path d="M5 5h2.5v14H5zM20 5v14L9 12z"/>'), next: svgIcon('<path d="M16.5 5H19v14h-2.5zM4 5l11 7-11 7z"/>'),
+  play: svgIcon('<path d="M7 4.5v15L20 12z"/>'), pause: svgIcon('<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>')
+};
+let now = { name: '', pos: 0, dur: 0, playing: true, at: 0 }, polled = 0;
+const songPos = () => now.dur ? Math.min(1, (now.pos + (now.playing ? Date.now() - now.at : 0)) / now.dur) : 0;
+const playerShown = () => view === 'run' && run && (run.stage === 'warmup' ? warmMusic.state === 'on' : run.plan.mode === 'tabata' && run.stage === 'main' && run.m.playing && !!run.m.song);
+// Neuer Titel oder neu gestartet: Balken auf Anfang, kurz danach bei Spotify nachfragen
+function resetSong(name) { now = { name: name || '', pos: 0, dur: 0, playing: true, at: Date.now() }; polled = Date.now() - 3200; }
+function player() {
+  return `<div class="player"><p class="soft center" id="np-title">♪ ${esc(now.name || (run.stage === 'warmup' ? 'Warm-up-Playlist (Shuffle)' : run.m.song))}</p>
+    <div class="songbar" aria-hidden="true"><i id="songbar" style="width:${100 * songPos()}%"></i></div>
+    <div class="music"><button data-act="mprev" aria-label="Voriger Titel">${ICON.prev}</button><button data-act="mtoggle" id="np-toggle" aria-label="${now.playing ? 'Musik anhalten' : 'Musik fortsetzen'}">${now.playing ? ICON.pause : ICON.play}</button><button data-act="mnext" aria-label="Nächster Titel">${ICON.next}</button></div></div>`;
+}
+function paintPlayer() {
+  const bar = document.getElementById('songbar'), title = document.getElementById('np-title'), btn = document.getElementById('np-toggle');
+  if (bar) bar.style.width = 100 * songPos() + '%';
+  if (title && now.name) title.textContent = '♪ ' + now.name;
+  if (btn) { btn.innerHTML = now.playing ? ICON.pause : ICON.play; btn.setAttribute('aria-label', now.playing ? 'Musik anhalten' : 'Musik fortsetzen'); }
+}
+async function pollSong() {
+  polled = Date.now();
+  try {
+    const s = await SPOTIFY.state();
+    if (!s || !s.item) return;
+    now = { name: s.item.name, pos: s.progress_ms || 0, dur: s.item.duration_ms || 0, playing: !!s.is_playing, at: Date.now() };
+    paintPlayer();
+  } catch (e) {}
+}
+async function musicStep(dir) {
+  const warm = run.stage === 'warmup';
+  try {
+    if (!dir) {
+      const pause = now.playing;
+      // 403 = Spotify ist schon in diesem Zustand
+      await SPOTIFY.setPaused(pause).catch(e => { if (e.status !== 403) throw e; });
+      now = Object.assign(now, { pos: songPos() * now.dur, at: Date.now(), playing: !pause });
+      if (warm) warmMusic.paused = pause;
+      polled = Date.now() - 3000; paintPlayer(); return;
+    }
+    if (warm) {
+      await (dir > 0 ? SPOTIFY.next() : SPOTIFY.previous()).catch(e => { if (e.status !== 403) throw e; });
+      warmMusic.paused = false; resetSong();
+    } else {
+      // Beim Tabata blättern die Tasten durch die Tabata-Playlist
+      if (!tracks || !tracks.length) return;
+      const i = (((run.m.idx || 0) + dir) % tracks.length + tracks.length) % tracks.length;
+      await SPOTIFY.play(tracks[i].uri);
+      run.m.idx = i; run.m.song = tracks[i].name; persist(); resetSong(tracks[i].name);
+    }
+    const y = window.scrollY; render(); window.scrollTo(0, y);
+  } catch (e) { openSheet(`<h2>Spotify</h2><p>${esc(e.message)}</p>`); }
+}
+
 // ---------- Musik im Warm-up ----------
-const warmMusic = { state: '', error: '' };
+const warmMusic = { state: '', error: '', paused: false };
 const warmId = () => SPOTIFY.playlistId(S.settings.warmPlaylist);
 async function startWarmMusic() {
   if (!SPOTIFY.connected() || !warmId()) return;
@@ -82,7 +138,7 @@ async function startWarmMusic() {
   try {
     await SPOTIFY.playShuffled(warmId());
     if (!run || run.stage !== 'warmup') { SPOTIFY.pause(); warmMusic.state = ''; return; }
-    warmMusic.state = 'on'; if (run.paused != null) SPOTIFY.pause();
+    warmMusic.state = 'on'; warmMusic.paused = false; resetSong(); if (run.paused != null) { SPOTIFY.pause(); now.playing = false; }
   } catch (e) { warmMusic.state = 'error'; warmMusic.error = e.message; }
   if (run && run.stage === 'warmup') render();
 }
@@ -92,7 +148,7 @@ function warmMusicBlock() {
   if (!id) return '';
   const link = `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Warm-up-Playlist in Spotify öffnen</a>`;
   if (!SPOTIFY.connected()) return (warmMusic.error ? `<p class="note">${esc(warmMusic.error)}</p>` : '') + link;
-  if (warmMusic.state === 'on') return '<p class="soft center">♪ Warm-up-Playlist läuft im Shuffle</p>';
+  if (warmMusic.state === 'on') return player();
   if (warmMusic.state === 'starting') return '<p class="soft center">♪ Musik wird gestartet …</p>';
   return `${warmMusic.error ? `<p class="note">${esc(warmMusic.error)}</p>${link}` : ''}<button class="btn wide" data-act="warmmusic">♪ Musik starten</button>`;
 }
@@ -363,7 +419,7 @@ const MAIN = {
     const m = run.m, block = m.t % 2 === 0 ? 'A' : 'B', items = run.plan.items.filter(i => i.block === block);
     const head = stepHead(`Tabata ${m.t + 1} von 4`, `Block ${block}`);
     const rows = `<ol class="list ${m.playing ? 'huge' : ''}">${items.map((it, k) => itemRow(it, k + 1)).join('')}</ol>`;
-    if (m.playing) return `${head}<div class="phase work">20 s Belastung · 10 s Pause · 2 Runden</div>${m.song ? `<p class="soft center">♪ ${esc(m.song)}</p>` : ''}${rows}<button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
+    if (m.playing) return `${head}<div class="phase work">20 s Belastung · 10 s Pause · 2 Runden</div>${m.song && SPOTIFY.connected() ? player() : ''}${rows}<button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
     const id = SPOTIFY.playlistId(S.settings.playlist);
     let music;
     if (SPOTIFY.connected() && id) {
@@ -400,6 +456,7 @@ function amrapEnd() {
   else nextStage();
 }
 setInterval(() => {
+  if (playerShown()) { if (Date.now() - polled > 4000 || (songPos() >= 1 && Date.now() - polled > 1500)) pollSong(); paintPlayer(); }
   if (sw.t0) { const el = document.getElementById('t-' + sw.key); if (el) el.value = arg[sw.key] = Math.floor((Date.now() - sw.t0) / 1000); }
   if (!run || view !== 'run' || !run.total || run.paused != null) return;
   const left = remaining(), t = document.getElementById('timer'), bar = document.getElementById('bar');
@@ -431,6 +488,9 @@ const ACT = {
   start() { startRun(arg); },
   starttest() { startRun({ mode: 'test', n: S.history.length, items: [] }); },
   warmmusic() { startWarmMusic(); render(); },
+  mprev() { musicStep(-1); },
+  mtoggle() { musicStep(0); },
+  mnext() { musicStep(1); },
   testbeep() { unlockAudio(); [0, 1, 2].forEach(i => beep(TONE.tick, 0.18, i)); beep(TONE.work, 0.45, 3); },
   resume() { const c = S.current; if (c.stage === 'feedback') return go('feedback', { plan: c.plan, easy: [], hard: [] }); startRun(c.plan, c.stage, c.m); },
   discard() { S.current = null; save(); render(); },
@@ -440,7 +500,10 @@ const ACT = {
   stretchnext() { if (run.m.i >= D.stretches.length - 1) return nextStage(); enterStage('cool', { i: run.m.i + 1 }); },
   pause() {
     if (run.paused == null) run.paused = remaining(); else { run.end = Date.now() + run.paused * 1000; run.paused = null; }
-    if (run.stage === 'warmup' && warmMusic.state === 'on') run.paused == null ? SPOTIFY.resume() : SPOTIFY.pause();
+    if (run.stage === 'warmup' && warmMusic.state === 'on' && !warmMusic.paused) {
+      run.paused == null ? SPOTIFY.resume() : SPOTIFY.pause();
+      now = Object.assign(now, { pos: songPos() * now.dur, at: Date.now(), playing: run.paused == null });
+    }
     render();
   },
   warmnext() { warmStep(1); },
@@ -464,7 +527,7 @@ const ACT = {
   },
   async song(id) {
     const s = tracks[id];
-    try { await SPOTIFY.play(s.uri); run.m.playing = true; run.m.song = s.name; persist(); render(); window.scrollTo(0, 0); }
+    try { await SPOTIFY.play(s.uri); run.m.playing = true; run.m.song = s.name; run.m.idx = Number(id); resetSong(s.name); persist(); render(); window.scrollTo(0, 0); }
     catch (e) { openSheet(`<h2>Song startet nicht</h2><p>${esc(e.message)}</p><a class="btn wide" href="https://open.spotify.com/track/${esc(s.id)}" target="_blank" rel="noopener">Song in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Song läuft, los</button>`); }
   },
   tabatago() { $sheet.hidden = true; run.m.playing = true; run.m.song = ''; persist(); render(); window.scrollTo(0, 0); },

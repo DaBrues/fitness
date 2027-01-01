@@ -87,5 +87,9 @@ async function playShuffled(id) {
   const start = () => api('/me/player/play?' + q, { method: 'PUT', body: JSON.stringify(body) });
   try { await start(); } catch (e) { if (!body.offset) throw e; delete body.offset; await start(); }
 }
-window.SPOTIFY = { login, logout, connected, handleRedirect, tracks, play, playShuffled, pause, resume, playlistId, redirectUri };
+const next = () => api('/me/player/next', { method: 'POST' });
+const previous = () => api('/me/player/previous', { method: 'POST' });
+const setPaused = p => api(p ? '/me/player/pause' : '/me/player/play', { method: 'PUT' });
+const state = () => api('/me/player');
+window.SPOTIFY = { login, logout, connected, handleRedirect, tracks, play, playShuffled, pause, resume, next, previous, setPaused, state, playlistId, redirectUri };
 })();
