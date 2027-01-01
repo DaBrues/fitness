@@ -85,14 +85,14 @@ const playerShown = () => view === 'run' && run && (run.stage === 'warmup' ? war
 // Neuer Titel oder neu gestartet: Balken auf Anfang, kurz danach bei Spotify nachfragen
 function resetSong(name) { now = { name: name || '', pos: 0, dur: 0, playing: true, at: Date.now() }; polled = Date.now() - 3200; }
 function player() {
-  return `<div class="player"><p class="soft center" id="np-title">♪ ${esc(now.name || (run.stage === 'warmup' ? 'Warm-up-Playlist (Shuffle)' : run.m.song))}</p>
-    <div class="songbar" aria-hidden="true"><i id="songbar" style="width:${100 * songPos()}%"></i></div>
+  return `<div class="player"><img src="${DOG}" alt=""><div class="grow"><p id="np-title">${esc(now.name || (run.stage === 'warmup' ? 'Warm-up-Playlist (Shuffle)' : run.m.song))}</p>
+    <div class="songbar" aria-hidden="true"><i id="songbar" style="width:${100 * songPos()}%"></i></div></div>
     <div class="music"><button data-act="mprev" aria-label="Voriger Titel">${ICON.prev}</button><button data-act="mtoggle" id="np-toggle" aria-label="${now.playing ? 'Musik anhalten' : 'Musik fortsetzen'}">${now.playing ? ICON.pause : ICON.play}</button><button data-act="mnext" aria-label="Nächster Titel">${ICON.next}</button></div></div>`;
 }
 function paintPlayer() {
   const bar = document.getElementById('songbar'), title = document.getElementById('np-title'), btn = document.getElementById('np-toggle');
   if (bar) bar.style.width = 100 * songPos() + '%';
-  if (title && now.name) title.textContent = '♪ ' + now.name;
+  if (title && now.name) title.textContent = now.name;
   if (btn) { btn.innerHTML = now.playing ? ICON.pause : ICON.play; btn.setAttribute('aria-label', now.playing ? 'Musik anhalten' : 'Musik fortsetzen'); }
 }
 async function pollSong() {
@@ -189,6 +189,29 @@ function exerciseBody(ex, level) {
 function showExercise(id, level) { const ex = byId(id); openSheet(`<h2>${esc(ex.name)}</h2><p class="soft">Stufe ${level}: ${esc(ex.levels[level - 1].label)}</p>${exerciseBody(ex, level)}`); }
 function showMode(k) { openSheet(`<h2>${esc(D.modes[k].name)}</h2><ul>${D.modes[k].info.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`); }
 
+// ---------- Hund ----------
+const DOG = 'icon-512.png';
+const say = text => `<div class="say"><img src="${DOG}" alt=""><p>${esc(text)}</p></div>`;
+// Gezeichneter Hund, der nach dem Training herumspringt
+const HAPPY_DOG = `<svg viewBox="0 -24 360 224" role="img" aria-label="Ein Hund springt vor Freude herum">
+<g class="pup-run"><ellipse class="pup-shadow" cx="172" cy="192" rx="66" ry="7" fill="#221e1c"/><g class="pup-face"><g class="pup-jump">
+<path class="pup-tail" d="M124 124C86 112 84 68 120 64c26-3 34 24 14 30" fill="none" stroke="#2b2421" stroke-width="20" stroke-linecap="round"/>
+<path d="M140 142l-14 40M200 142l16 38" stroke="#171210" stroke-width="17" stroke-linecap="round" fill="none"/>
+<ellipse cx="168" cy="130" rx="60" ry="36" fill="#2b2421"/>
+<path d="M192 112c30-2 40 22 26 44-6 9-14 11-22 8l3-9-11 3 3-10-10 1c-4-18 0-32 11-37z" fill="#f0d3a6"/>
+<path d="M146 146l-4 36M196 150l6 32" stroke="#2b2421" stroke-width="18" stroke-linecap="round" fill="none"/>
+<g fill="#f0d3a6"><ellipse cx="146" cy="184" rx="13" ry="8"/><ellipse cx="206" cy="184" rx="13" ry="8"/></g>
+<path d="M204 74L196 32l32 28z" fill="#171210"/>
+<circle cx="224" cy="94" r="34" fill="#2b2421"/>
+<path d="M248 113q6 24-6 27t-10-24z" fill="#ff7d8a"/>
+<ellipse cx="249" cy="106" rx="25" ry="15" fill="#f0d3a6"/>
+<path d="M232 116q18 8 38-6" fill="none" stroke="#2b2421" stroke-width="3" stroke-linecap="round"/>
+<ellipse cx="270" cy="98" rx="9" ry="7" fill="#171210"/>
+<path d="M224 88q8-10 16 0" fill="none" stroke="#f3ede4" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="231" cy="73" rx="6" ry="4" fill="#f0d3a6"/>
+<g class="pup-ear"><path d="M220 66l24-40 10 48z" fill="#2b2421"/><path d="M230 62l13-23 5 28z" fill="#c8895a"/></g>
+</g></g></g></svg>`;
+
 // ---------- Bildschirme ----------
 let view = 'home', arg = null, run = null, flash = '';
 function go(v, a) { view = v; arg = a; run = v === 'run' ? run : null; if (v !== 'run') keepAwake(false); render(); window.scrollTo(0, 0); }
@@ -206,15 +229,21 @@ const tabataPairs = items => Array.from({ length: Math.ceil(items.length / 2) },
 const screens = {
   home() {
     const n = S.history.length, w = weekOf(n), first = (w - 1) * 3;
+    const trainedToday = n > 0 && S.history[n - 1].date === today();
     const units = [0, 1, 2].map(i => {
       const k = first + i, done = k < n;
       const mode = done ? S.history[k].mode : planFor(k).mode;
-      return `<button class="unit ${done ? 'done' : k === n ? 'next' : ''}" ${k === n ? 'data-act="preview"' : 'disabled'}><span>Einheit ${i + 1}</span><small>${D.modes[mode].name}</small><em>${done ? '✓ erledigt' : k === n ? 'als Nächstes ›' : ''}</em></button>`;
+      const when = done ? '✓ am ' + S.history[k].date : k !== n ? 'an einem anderen Tag' : trainedToday ? 'nächstes Mal' : 'als Nächstes';
+      return `<button class="unit ${done ? 'done' : k === n ? 'next' : ''}" ${k === n ? 'data-act="preview"' : 'disabled'}><span>${i + 1}. ${D.modes[mode].name}</span><em>${esc(when)}</em></button>`;
     }).join('');
-    return `<div class="top"><h1>Woche ${w}</h1><p class="soft">${n ? n + (n === 1 ? ' Einheit' : ' Einheiten') + ' geschafft' : 'Drei Einheiten pro Woche, Tage frei wählbar'}</p></div>
+    const done = n - first;
+    const hello = trainedToday ? ['Stark gemacht!', 'Für heute bist du fertig. Das nächste Training kommt an einem anderen Tag.']
+      : ['Lust auf Training?', `Woche ${w}: ${done} von 3 geschafft. Ein Training pro Tag, die Tage suchst du dir aus.`];
+    return `<div class="hero"><img src="${DOG}" alt="Hund, der zur Seite schaut"></div>
+      <div class="hello"><h1>${hello[0]}</h1><p>${hello[1]}</p></div>
       ${flash ? `<p class="card ok">${esc(flash)}</p>` : ''}
       ${storageOk ? '' : '<p class="card warn">Speichern funktioniert hier nicht. Fortschritt geht beim Schließen verloren.</p>'}
-      ${S.current ? '<div class="card"><b>Angefangene Einheit</b><div class="row"><button class="btn primary" data-act="resume">Fortsetzen</button><button class="btn" data-act="discard">Verwerfen</button></div></div>' : ''}
+      ${S.current ? '<div class="card"><b>Angefangenes Training</b><div class="row"><button class="btn primary" data-act="resume">Fortsetzen</button><button class="btn" data-act="discard">Verwerfen</button></div></div>' : ''}
       ${testDue() ? '<div class="card accent"><b>Testtag</b><p>Erst Warm-up, dann kurz messen, wo du stehst (ca. 15 Minuten).</p><div class="row"><button class="btn primary" data-act="starttest">Test starten</button><button class="btn" data-act="skiptest">Diesmal auslassen</button></div></div>' : ''}
       <div class="units">${units}</div>
       <nav><button class="btn" data-act="go" data-id="catalog">Übungen &amp; Modi</button><button class="btn" data-act="go" data-id="history">Verlauf</button><button class="btn" data-act="go" data-id="settings">Einstellungen</button></nav>`;
@@ -222,9 +251,9 @@ const screens = {
   preview() {
     const p = arg;
     const list = p.mode === 'tabata'
-      ? tabataPairs(p.items).map((pair, n) => `<h3>Tabata ${n + 1}</h3><ol class="list">${pair.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`).join('')
+      ? tabataPairs(p.items).map((pair, n) => `<h3>Tabata ${n + 1}</h3><ol class="list ab">${pair.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`).join('')
       : `<ol class="list">${p.items.map((it, k) => itemRow(it, k + 1)).join('')}</ol>`;
-    return `${header(`Woche ${weekOf(p.n)} · Einheit ${unitOf(p.n)}`)}
+    return `${header(`Woche ${weekOf(p.n)}, Training ${unitOf(p.n)}`)}
       <div class="card row between"><label>Modus <select data-change="mode">${enabledModes().map(k => `<option value="${k}" ${k === p.mode ? 'selected' : ''}>${D.modes[k].name}</option>`).join('')}</select></label>${info('mode', p.mode)}</div>
       ${list}<button class="btn primary wide sticky" data-act="start">Los geht's</button>`;
   },
@@ -232,7 +261,8 @@ const screens = {
   feedback() {
     const p = arg.plan;
     const chips = kind => p.items.map(it => { const ex = byId(it.id); return `<button class="chip" aria-pressed="${arg[kind].includes(it.id)}" data-act="rate" data-id="${esc(it.id)}" data-kind="${kind}">${esc(ex.name)}</button>`; }).join('');
-    return `<div class="top"><h1>Geschafft!</h1><p class="soft">Nur markieren, was wirklich auffällig war.</p></div>
+    return `<div class="party"><h1>Geschafft!</h1><p>Wuff! Richtig gut gemacht.</p>${HAPPY_DOG}</div>
+      <p>Markiere nur, was dir wirklich aufgefallen ist. Dann speichern.</p>
       <div class="card"><h3>Extrem leicht</h3><p class="soft">Nächstes Mal eine Stufe höher.</p><div class="chips">${chips('easy')}</div></div>
       <div class="card"><h3>Extrem schwer</h3><p class="soft">Nächstes Mal eine Stufe niedriger.</p><div class="chips">${chips('hard')}</div></div>
       <button class="btn primary wide" data-act="finish">Speichern</button>`;
@@ -250,7 +280,7 @@ const screens = {
     const h = S.history.slice().reverse();
     return `${header('Verlauf')}
       ${S.tests.length ? `<div class="card scroll"><table><tr><th>Datum</th><th>Liege&shy;stütz</th><th>Wandsitz</th><th>Stütz</th><th>Seite l/r</th></tr>${S.tests.map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.pushups || '–')}</td><td>${esc(t.wall || '–')}</td><td>${esc(t.plank || '–')}</td><td>${esc(t.sideL || '–')} / ${esc(t.sideR || '–')}</td></tr>`).join('')}</table></div>` : ''}
-      ${h.length ? `<ol class="list">${h.map((s, i) => `<li><span class="grow"><b>Woche ${weekOf(h.length - 1 - i)} · Einheit ${unitOf(h.length - 1 - i)}</b><small>${esc(s.date)} · ${esc(D.modes[s.mode].name)}${s.easy.length ? ' · ' + s.easy.length + '× leicht' : ''}${s.hard.length ? ' · ' + s.hard.length + '× schwer' : ''}${s.rounds ? ` · Runden: ${s.rounds[0]} + ${s.rounds[1]}` : ''}</small></span></li>`).join('')}</ol>` : '<p class="soft">Noch keine Einheit abgeschlossen.</p>'}`;
+      ${h.length ? `<ol class="list">${h.map((s, i) => `<li><span class="grow"><b>Woche ${weekOf(h.length - 1 - i)}, Training ${unitOf(h.length - 1 - i)}</b><small>${esc(s.date)} · ${esc(D.modes[s.mode].name)}${s.easy.length ? ' · ' + s.easy.length + '× leicht' : ''}${s.hard.length ? ' · ' + s.hard.length + '× schwer' : ''}${s.rounds ? ` · Runden: ${s.rounds[0]} + ${s.rounds[1]}` : ''}</small></span></li>`).join('')}</ol>` : '<p class="soft">Noch kein Training abgeschlossen.</p>'}`;
   },
   catalog() {
     const ex = allExercises();
@@ -287,7 +317,7 @@ const screens = {
         <p class="soft">Diese Adresse im Spotify-Dashboard als „Redirect URI“ eintragen:</p><p class="code">${esc(SPOTIFY.redirectUri())}</p>
         <div class="row">${on ? '<span class="grow">✓ verbunden</span><button class="btn" data-act="splogout">Trennen</button>' : '<button class="btn primary" data-act="splogin">Mit Spotify verbinden</button>'}</div>
         <p class="soft">Ohne Verbindung zeigt die App nur Links zu den Playlists.</p></div>
-      <div class="card"><h3>Sicherung</h3><p class="soft">Die Daten liegen nur auf diesem Gerät. Ab und zu sichern.</p>
+      <div class="card"><h3>Sicherung</h3><p class="soft">Die Daten liegen nur auf diesem Gerät. Sichere sie ab und zu.</p>
         <div class="row"><button class="btn" data-act="export">Sicherung speichern</button><button class="btn" data-act="copybackup">Als Text kopieren</button></div>
         <label>Wiederherstellen: Datei wählen<input type="file" accept=".json,application/json" data-change="importfile"></label>
         <label>oder Text einfügen<textarea id="f-import" rows="3"></textarea></label><button class="btn" data-act="import">Text einlesen</button></div>
@@ -337,9 +367,9 @@ const item = i => run.plan.items[i];
 const exOf = it => byId(it.id);
 const stepHead = (title, sub) => `<header class="run"><button class="back" data-act="quit" aria-label="Unterbrechen">✕</button><div><h1>${esc(title)}</h1><small>${esc(sub || '')}</small></div>${D.modes[run.plan.mode] ? info('mode', run.plan.mode) : ''}</header>`;
 const timerBlock = () => `<div class="timer" id="timer">${fmt(remaining())}</div><div class="bar"><i id="bar"></i></div>`;
-const controls = extra => `<div class="controls"><button class="btn" data-act="pause">${run.paused != null ? 'Weiter' : 'Pause'}</button>${extra}</div>`;
+const controls = extra => `<div class="controls"><button class="btn" data-act="pause">${run.paused != null ? 'Fortsetzen' : 'Pause'}</button>${extra}</div>`;
 const nameLine = (it, sub, shown) => { const ex = exOf(it); return `<div class="now"><div class="row between"><h2>${esc(ex.name)}</h2>${shown ? '' : info('ex', it.id, `data-lv="${it.level}"`)}</div><p class="soft">Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</p>${sub || ''}</div>`; };
-const preview = (it, title) => { const ex = exOf(it); return `<div class="card"><p class="tag">${esc(title)}</p>${nameLine(it, '', true)}${exerciseBody(ex, it.level)}</div>`; };
+const preview = it => `${nameLine(it, '', true)}${exerciseBody(exOf(it), it.level)}`;
 
 // Phasenliste für Zirkel und EMOM
 function phases() {
@@ -373,10 +403,10 @@ async function loadTracks() {
 const RUN = {
   warmup() {
     const list = warmList(), k = run.m.k, w = list[Math.max(0, k - 1)], nxt = list[k];
-    return `${stepHead('Warm-up', k ? `${k} von ${list.length}` : 'Matte und Hula-Hoop bereitlegen')}${warmMusicBlock()}${k ? '' : '<div class="phase">Gleich geht es los</div>'}${timerBlock()}
+    return `${stepHead('Warm-up', k ? `${k} von ${list.length}` : 'Gleich geht es los')}${k ? '' : say('Hol Matte und Hula-Hoop, ich warte.')}${warmMusicBlock()}${timerBlock()}
       <div class="card"><h2>${esc(w.name)}</h2>${k && w.half ? `<p class="soft">Zur Halbzeit: ${esc(w.half)}</p>` : ''}${warmFigure(w)}<p>${esc(w.text)}</p></div>
       ${k ? `<p class="soft center">${nxt ? 'Danach: ' + esc(nxt.name) : run.plan.mode === 'test' ? 'Danach kommt der Test' : 'Danach beginnt der Hauptteil'}</p>` : ''}<button class="link" data-act="next">Warm-up überspringen</button>
-      ${controls('<button class="btn" data-act="warmprev">‹ Zurück</button><button class="btn" data-act="warmnext">Weiter ›</button>')}`;
+      ${controls('<button class="btn" data-act="warmprev">Zurück</button><button class="btn" data-act="warmnext">Überspringen</button>')}`;
   },
   cool: () => { const [name, text] = D.stretches[run.m.i]; return `${stepHead('Dehnen', `${run.m.i + 1} von ${D.stretches.length}`)}${timerBlock()}<div class="card"><h2>${esc(name)}</h2>${D.stretches[run.m.i][3] ? '<p class="soft">Zur Halbzeit: Seite wechseln</p>' : ''}<p>${esc(text)}</p></div>${controls(`<button class="btn primary" data-act="stretchnext">${run.m.i === D.stretches.length - 1 ? 'Fertig' : 'Nächste Dehnung'}</button>`)}`; },
   main: () => MAIN[run.plan.mode]()
@@ -388,31 +418,32 @@ const MAIN = {
     const sub = `Runde ${(ph.r || 0) + 1} von ${rounds} · Station ${ph.type === 'rest' ? (ph.i || run.plan.items.length) : ph.i + 1} von ${run.plan.items.length}`;
     const body = ph.type === 'work'
       ? nameLine(it, `${t.side ? '<p class="note">Zur Halbzeit die Seite wechseln.</p>' : ''}${D.notes[it.id + ':' + it.level] ? `<p class="note">${esc(D.notes[it.id + ':' + it.level])}</p>` : ''}`)
-      : preview(it, ph.type === 'rest' ? 'Pause · als Nächstes' : 'Mach dich bereit');
-    return `${stepHead('Zirkel', sub)}<div class="${ph.type === 'work' ? 'phase work' : 'phase'}">${ph.type === 'work' ? 'Los!' : ph.type === 'rest' ? 'Pause' : 'Gleich geht es los'}</div>${timerBlock()}${body}${controls('<button class="btn" data-act="prevphase">‹ Zurück</button><button class="btn" data-act="skipphase">Überspringen ›</button>')}`;
+      : preview(it);
+    const top = ph.type === 'work' ? '<div class="phase">Los!</div>' : say(`${ph.type === 'rest' ? 'Kurz verschnaufen' : 'Mach dich bereit'}. Gleich: ${exOf(it).name}.`);
+    return `${stepHead('Zirkel', sub)}${top}${timerBlock()}${body}${controls('<button class="btn" data-act="prevphase">Zurück</button><button class="btn" data-act="skipphase">Überspringen</button>')}`;
   },
   emom() {
     const list = phases(), ph = list[run.m.k], it = item(ph.i), ex = exOf(it), t = target(ex, it.level, it.plus), rounds = modeParams('emom').rounds;
     const nextPh = list[run.m.k + 1];
-    let body;
-    if (ph.type === 'prep') body = preview(it, 'Mach dich bereit');
-    else if (run.m.done && nextPh) body = preview(item(nextPh.i), 'Pause · nächste Minute');
+    let body, top = '';
+    if (ph.type === 'prep') { top = say(`Mach dich bereit. Gleich: ${ex.name}.`); body = preview(it); }
+    else if (run.m.done && nextPh) { top = say(`Pause bis zur nächsten Minute. Dann: ${exOf(item(nextPh.i)).name}.`); body = preview(item(nextPh.i)); }
     else body = `<div class="big-target">${esc(targetText(t))}</div>${nameLine(it, D.notes[it.id + ':' + it.level] ? `<p class="note">${esc(D.notes[it.id + ':' + it.level])}</p>` : '')}${run.m.done ? '' : '<button class="btn primary wide" data-act="emomdone">Satz fertig</button>'}`;
-    return `${stepHead('EMOM', ph.type === 'prep' ? '' : `Minute ${run.m.k} von ${list.length - 1} · Runde ${ph.r + 1} von ${rounds}`)}${timerBlock()}${body}${controls('<button class="btn" data-act="prevphase">‹ Zurück</button><button class="btn" data-act="skipphase">Überspringen ›</button>')}`;
+    return `${stepHead('EMOM', ph.type === 'prep' ? '' : `Minute ${run.m.k} von ${list.length - 1} · Runde ${ph.r + 1} von ${rounds}`)}${top}${timerBlock()}${body}${controls('<button class="btn" data-act="prevphase">Zurück</button><button class="btn" data-act="skipphase">Überspringen</button>')}`;
   },
   amrap() {
     const m = run.m, items = run.plan.items.slice(m.block * 4, m.block * 4 + 4), min = modeParams('amrap').minutes;
     const rows = items.map(it => { const ex = exOf(it); return `<li><span class="grow"><b>${esc(targetText(target(ex, it.level, it.plus)))} ${esc(ex.name)}</b><small>Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</small></span>${info('ex', it.id, `data-lv="${it.level}"`)}</li>`; }).join('');
     const head = stepHead('AMRAP', `Block ${m.block + 1} von 2`);
     if (m.phase === 'intro') return `${head}<p>So viele Runden wie möglich in ${min} Minuten.</p><ol class="list">${rows}</ol><button class="btn primary wide" data-act="amrapstart">Block starten</button>`;
-    if (m.phase === 'rest') return `${head}<div class="phase">Pause</div>${timerBlock()}<p>Block 1, geschaffte Runden: ${m.rounds[0]}</p><ol class="list">${rows}</ol>${preview(items[0], 'Gleich zuerst')}${controls('<button class="btn primary" data-act="amrapstart">Block 2 starten</button>')}`;
+    if (m.phase === 'rest') return `${head}${say(`Pause. In Block 1 hast du ${m.rounds[0]} ${m.rounds[0] === 1 ? 'Runde' : 'Runden'} geschafft.`)}${timerBlock()}<ol class="list">${rows}</ol><h3>Damit geht es los</h3>${preview(items[0])}${controls('<button class="btn primary" data-act="amrapstart">Block 2 starten</button>')}`;
     return `${head}${timerBlock()}<button class="counter" data-act="round">Runde geschafft<b>${m.rounds[m.block]}</b></button><ol class="list">${rows}</ol>${controls('<button class="btn" data-act="amrapend">Block beenden</button>')}`;
   },
   wuerfel() {
     const m = run.m, rounds = modeParams('wuerfel').rounds, total = run.plan.items.length * rounds;
     const head = stepHead('Würfel', `Satz ${Math.min(m.done + 1, total)} von ${total}`);
     if (m.phase === 'roll') return `${head}<button class="die" data-act="roll">⚄<span>Würfeln</span></button>`;
-    if (m.phase === 'rest') return `${head}<div class="phase">Pause</div>${timerBlock()}<button class="die small" data-act="roll">⚄<span>Würfeln</span></button>`;
+    if (m.phase === 'rest') return `${head}${say('Kurz verschnaufen. Dann wieder würfeln.')}${timerBlock()}<button class="die small" data-act="roll">⚄<span>Würfeln</span></button>`;
     const it = item(m.cur), ex = exOf(it), t = diceTarget(target(ex, it.level, it.plus), m.die);
     return `${head}<div class="rolled">${DIE[m.die]}</div><div class="big-target">${esc(targetText(t))}</div>
       ${t.hold ? `${run.total ? timerBlock() : ''}<button class="btn wide" data-act="holdtimer" data-id="${t.n}">${run.total ? 'Timer neu starten' : 'Timer starten (' + t.n + ' s)'}</button>` : ''}
@@ -421,18 +452,18 @@ const MAIN = {
   tabata() {
     const m = run.m, pairs = tabataPairs(run.plan.items), items = pairs[m.t];
     const head = stepHead(`Tabata ${m.t + 1} von ${pairs.length}`, 'Übung A und B im Wechsel');
-    const rows = `<ol class="list ${m.playing ? 'huge' : ''}">${items.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`;
-    if (m.playing) return `${head}<div class="phase work">20 s Belastung · 10 s Pause<br>A B A B A B A B</div>${m.song && SPOTIFY.connected() ? player() : ''}${rows}<button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
+    const rows = `<ol class="list ab ${m.playing ? 'huge' : ''}">${items.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`;
+    if (m.playing) return `${head}<p class="headline">20 Sekunden Gas,<br>10 Sekunden Pause.</p>${m.song && SPOTIFY.connected() ? player() : ''}${rows}<p class="soft">A und B immer im Wechsel, jede viermal.</p><button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
     const id = SPOTIFY.playlistId(S.settings.playlist);
     let music;
     if (SPOTIFY.connected() && id) {
-      music = trackError ? `<p class="note">${esc(trackError)}</p><a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Song läuft, los</button>`
+      music = trackError ? `<p class="note">${esc(trackError)}</p><a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Mein Song läuft, los</button>`
         : !tracks ? '<p class="soft">Playlist wird geladen …</p><button class="btn wide" data-act="tabatago">Ohne Auswahl starten</button>'
         : `<ul class="songs">${tracks.map((s, k) => `<li><button data-act="song" data-id="${k}"><b>${esc(s.name)}</b><small>${esc(s.artist)}</small></button></li>`).join('')}</ul>`;
     } else {
-      music = `${trackError ? `<p class="note">${esc(trackError)}</p>` : ''}${id ? `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a>` : '<p class="soft">Noch keine Playlist hinterlegt (Einstellungen). Starte deinen Tabata-Song selbst.</p>'}<button class="btn primary wide" data-act="tabatago">Song läuft, los</button>`;
+      music = `${trackError ? `<p class="note">${esc(trackError)}</p>` : ''}${id ? `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a>` : '<p class="soft">Noch keine Playlist hinterlegt (Einstellungen). Starte deinen Tabata-Song selbst.</p>'}<button class="btn primary wide" data-act="tabatago">Mein Song läuft, los</button>`;
     }
-    return `${head}${m.t ? '<div class="phase">Pause · etwa 1 Minute trinken</div>' : ''}${rows}<div class="card"><h3>Song für dieses Tabata</h3>${music}</div>${preview(items[0], 'Erste Übung')}`;
+    return `${head}${say(m.t ? 'Etwa eine Minute Pause. Trink etwas!' : 'Such dir einen Song aus, dann geht es los.')}${rows}<div class="card"><h3>Song für dieses Tabata</h3>${music}</div><h3>Damit geht es los</h3>${preview(items[0])}`;
   }
 };
 
@@ -531,14 +562,14 @@ const ACT = {
   async song(id) {
     const s = tracks[id];
     try { await SPOTIFY.play(s.uri); run.m.playing = true; run.m.song = s.name; run.m.idx = Number(id); resetSong(s.name); persist(); render(); window.scrollTo(0, 0); }
-    catch (e) { openSheet(`<h2>Song startet nicht</h2><p>${esc(e.message)}</p><a class="btn wide" href="https://open.spotify.com/track/${esc(s.id)}" target="_blank" rel="noopener">Song in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Song läuft, los</button>`); }
+    catch (e) { openSheet(`<h2>Song startet nicht</h2><p>${esc(e.message)}</p><a class="btn wide" href="https://open.spotify.com/track/${esc(s.id)}" target="_blank" rel="noopener">Song in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Mein Song läuft, los</button>`); }
   },
   tabatago() { $sheet.hidden = true; run.m.playing = true; run.m.song = ''; persist(); render(); window.scrollTo(0, 0); },
   tabatadone() { if (SPOTIFY.connected()) SPOTIFY.pause(); if (run.m.t >= tabataPairs(run.plan.items).length - 1) return nextStage(); run.m = { t: run.m.t + 1, playing: false, song: '' }; persist(); render(); window.scrollTo(0, 0); },
   rate(id, b) {
     const kind = b.dataset.kind, other = kind === 'easy' ? 'hard' : 'easy', a = arg[kind];
     if (a.includes(id)) a.splice(a.indexOf(id), 1); else { a.push(id); arg[other] = arg[other].filter(x => x !== id); }
-    const y = window.scrollY; render(); window.scrollTo(0, y);
+    document.querySelectorAll('[data-act="rate"]').forEach(c => c.setAttribute('aria-pressed', arg[c.dataset.kind].includes(c.dataset.id)));
   },
   finish() {
     const p = arg.plan, changes = [];
@@ -555,7 +586,7 @@ const ACT = {
     });
     S.history.push({ date: today(), mode: p.mode, items: p.items.map(i => ({ id: i.id, level: i.level })), easy: arg.easy, hard: arg.hard, rounds: p.rounds });
     S.current = null; save();
-    flash = 'Einheit gespeichert.' + (changes.length ? ' ' + changes.join(', ') : '');
+    flash = 'Training gespeichert.' + (changes.length ? ' ' + changes.join(', ') : '');
     go('home');
   },
   stopwatch(id, b) {
