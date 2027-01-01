@@ -1,5 +1,6 @@
 // Einstellungen zum Training: Kategorien, Modi, Wiederholungen, Startstufen, Dehnen.
 // Hier lassen sich Zahlen ändern, ohne den Rest der App anzufassen.
+// Danach in sw.js die Nummer in VERSION erhöhen, sonst zeigt die App weiter die alte Fassung.
 window.DATA = {
   // Reihenfolge wechselt Unter-, Oberkörper und Rumpf ab
   slots: [
@@ -10,23 +11,43 @@ window.DATA = {
   ],
   // Bei 'Knie & Waden' ist immer eine dieser Übungen dabei, dazu eine der anderen
   squat: ['kniebeuge', 'ausfallschritt'],
-  // Schwachpunkt: diese Übung kommt in jeder zweiten Einheit
+  // Schwerpunkt (Vorgabe, in der App unter „Übungen & Modi“ änderbar): diese Übung kommt in jedem zweiten Training
   focus: { id: 'seitstuetz', every: 2 },
   // Steigerung: ohne „extrem schwer“ jedes Mal etwas mehr, beim dritten Mal die nächste Stufe
   progression: { sessions: 3, reps: 2, repsSmall: 1, seconds: 5 },
   categories: ['Knie & Waden', 'Hüfte', 'Drücken', 'Ziehen', 'Rumpf', 'Rumpf seitlich', 'Ganzkörper'],
   modeOrder: ['zirkel', 'tabata', 'emom', 'wuerfel', 'amrap'],
+  // Felder: [Beschriftung, Standard, kleinster Wert, größter Wert]. In den Hilfetexten stehen {Feld} für die aktuellen Werte.
   modes: {
-    zirkel: { name: 'Zirkel', fields: { work: ['Belastung (s)', 40], rest: ['Pause (s)', 20], rounds: ['Runden', 2] },
-      info: ['8 Stationen nacheinander, 2 Runden.', '40 s arbeiten, 20 s Pause. In der Pause siehst du die nächste Übung.', 'Anstrengung 6–7 von 10: Die Wiederholungen bleiben sauber.'] },
+    zirkel: { name: 'Zirkel', fields: { work: ['Belastung (s)', 40, 20, 90], rest: ['Pause (s)', 20, 10, 90], rounds: ['Runden', 2, 1, 4] },
+      info: ['{count} Stationen nacheinander. Runden: {rounds}.', '{work} s arbeiten, {rest} s Pause. In der Pause siehst du die nächste Übung.', 'Bei Wiederholungen ist das Ziel die Zahl, die du in der Zeit sauber schaffst.', 'Anstrengung 6–7 von 10: Die Wiederholungen bleiben sauber.'] },
     tabata: { name: 'Tabata', fields: {},
       info: ['4 Tabatas mit je 2 Übungen im Wechsel: A B A B A B A B.', 'Jedes Intervall: 20 s Belastung, 10 s Pause. Der Song gibt den Takt vor, die App stoppt keine Zeit.', 'Einseitige Übungen: abwechselnd links und rechts.', 'Zwischen den Tabatas etwa 1 Minute Pause: trinken und den nächsten Song wählen.', 'Anstrengung 6–7 von 10, nicht bis zum Anschlag.'] },
-    emom: { name: 'EMOM', fields: { rounds: ['Runden', 2] },
-      info: ['EMOM = jede Minute eine Übung, 8 Übungen, 2 Runden.', 'Mach die angegebenen Wiederholungen in ruhigem Tempo. Der Rest der Minute ist Pause.', 'Wenn weniger als 15 s Pause bleiben, mach beim nächsten Mal 2 Wiederholungen weniger.'] },
-    wuerfel: { name: 'Würfel', fields: { rounds: ['Runden', 2], rest: ['Pause (s)', 30] },
-      info: ['Der Würfel entscheidet, welche Übung drankommt und wie oft.', 'Jede Übung kommt pro Runde genau einmal dran.', 'Nach jedem Satz eine kurze Pause.'] },
-    amrap: { name: 'AMRAP', fields: { minutes: ['Minuten je Block', 8] },
-      info: ['AMRAP = so viele Runden wie möglich in der Zeit.', '2 Blöcke mit je 4 Übungen und 8 Minuten, dazwischen 1 Minute Pause.', 'Eigenes Tempo, saubere Ausführung geht vor. Zähl deine Runden mit dem Knopf.'] }
+    emom: { name: 'EMOM', fields: { rounds: ['Runden', 2, 1, 3] },
+      info: ['EMOM = jede Minute eine Übung. Übungen: {count}, Runden: {rounds}.', 'Mach die angegebenen Wiederholungen in ruhigem Tempo und tipp dann auf „Satz fertig“. Der Rest der Minute ist Pause.', 'Bleiben weniger als 15 s Pause, wird das Ziel nicht erhöht.'] },
+    wuerfel: { name: 'Würfel', fields: { rounds: ['Runden', 2, 1, 4], rest: ['Pause (s)', 30, 10, 90] },
+      info: ['Der Würfel entscheidet, welche Übung drankommt und wie oft.', 'Jede Übung kommt pro Runde genau einmal dran. Runden: {rounds}.', 'Nach jedem Satz {rest} s Pause.'] },
+    amrap: { name: 'AMRAP', fields: { minutes: ['Minuten je Block', 8, 3, 15] },
+      info: ['AMRAP = so viele Runden wie möglich in der Zeit.', '2 Blöcke mit je {minutes} Minuten, dazwischen 1 Minute Pause.', 'Eigenes Tempo, saubere Ausführung geht vor. Zähl deine Runden mit dem Knopf.'] }
+  },
+  // Benötigtes Gerät je Stufe (hanteln, band, stuhl). Nicht genannt = nichts nötig.
+  gear: {
+    kniebeuge: [[], [], ['hanteln'], ['hanteln']],
+    ausfallschritt: [[], [], ['hanteln'], ['stuhl', 'hanteln']],
+    wadenheben: [[], [], [], ['hanteln']],
+    bridge: [[], ['band'], [], ['stuhl']],
+    hueftbeuge: [[], ['band'], ['hanteln'], ['hanteln']],
+    abspreizen: [[], ['band'], ['band'], ['band']],
+    liegestuetz: [[], [], [], [], ['stuhl']],
+    schulterdruecken: [['hanteln'], ['hanteln'], ['band'], []],
+    brustdruecken: [['band'], ['band'], ['band']],
+    rudern: [['hanteln'], ['band'], ['band']],
+    pullapart: [['band'], ['band'], ['band']],
+    latzug: [['band'], ['band'], ['band']],
+    deadbug: [[], [], ['hanteln'], []],
+    twist: [[], ['hanteln'], ['hanteln']],
+    kniebeuge_druecken: [[], ['hanteln'], ['hanteln']],
+    kreuzheben_rudern: [['hanteln'], ['band'], ['hanteln'], ['hanteln']]
   },
   // Je Stufe: Zahl = Wiederholungen, "30s" = halten, "x2" am Ende = je Seite
   targets: {

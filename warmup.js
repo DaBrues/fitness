@@ -1,5 +1,5 @@
 // Warm-up: Hula-Hoop, Yoga und Beweglichkeit. Alles leise, ein Fuß bleibt immer am Boden.
-// sec = Dauer in Sekunden, half = Ansage zur Halbzeit, skipTabata = entfällt in der Tabata-Einheit (9 statt 10 min)
+// sec = Dauer in Sekunden, half = Ansage zur Halbzeit, skipTabata = entfällt in der Tabata-Einheit (9 statt 10 min), gear = braucht dieses Gerät
 (function (root) {
 const ik = (x, y, s) => ({ t: [x, y], s });
 const ex = (m, t) => ({ m, t });
@@ -91,8 +91,8 @@ const marchAnim = cycle('side', Object.assign({}, stand, down2), [K(0), K(0.25, 
 
 const w = (id, name, sec, text, anim, o = {}) => Object.assign({ id, name, sec, text, anim }, o);
 const list = [
-  w('hoop_links', 'Hula-Hoop linksherum', 60, 'Reifen an die Taille, ein Fuß leicht vorn. Kleine, gleichmäßige Hüftbewegung, Bauch angespannt. Auf der Matte stehen, falls er fällt.', hoopAnim),
-  w('hoop_rechts', 'Hula-Hoop rechtsherum', 60, 'Jetzt die andere Richtung. Ruhig bleiben, das Tempo kommt von allein.', hoopAnim),
+  w('hoop_links', 'Hula-Hoop linksherum', 60, 'Reifen an die Taille, ein Fuß leicht vorn. Kleine, gleichmäßige Hüftbewegung, Bauch angespannt. Auf der Matte stehen, falls er fällt.', hoopAnim, { gear: 'hoop' }),
+  w('hoop_rechts', 'Hula-Hoop rechtsherum', 60, 'Jetzt die andere Richtung. Ruhig bleiben, das Tempo kommt von allein.', hoopAnim, { gear: 'hoop' }),
   w('armkreisen', 'Armkreisen', 30, 'Gestreckte Arme groß kreisen, Schultern weg von den Ohren.', circleAnim, { half: 'Richtung wechseln' }),
   w('hueftkreisen', 'Hüftkreisen', 30, 'Hände an die Hüfte, große ruhige Kreise mit dem Becken.', hipAnim, { half: 'Richtung wechseln' }),
   w('seitneige', 'Seitneige im Stand', 30, 'Arme über den Kopf, lang machen und im Wechsel zur Seite neigen. Nicht nach vorn kippen.', sideAnim),

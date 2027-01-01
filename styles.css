@@ -75,3 +75,16 @@ main:has(header.run){display:flex;flex-direction:column;min-height:100vh;min-hei
 @keyframes pup-wag{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
 @keyframes pup-ear{0%,100%{transform:rotate(6deg)}50%{transform:rotate(-12deg)}}
 @keyframes pup-shadow{0%,100%{transform:scale(1);opacity:.3}50%{transform:scale(.6);opacity:.15}}
+/* Vorschau, Rückmeldung, Verlauf */
+.list li small.goal,.goal{color:var(--accent);font-weight:600}.list.ab li small.goal{color:var(--on)}small.change{color:var(--fix);margin-top:4px}.list.ab li small.change{color:var(--on);font-weight:600}
+.mini{border:1px solid currentColor;background:none;border-radius:12px;padding:4px 12px;margin:8px 8px 0 0;min-height:34px;font-size:14px;cursor:pointer;opacity:.85}.list.ab .mini{color:var(--on)}
+.btn:disabled{opacity:.4;cursor:default}.btn.primary.sticky:disabled{opacity:1;background:var(--button);color:var(--soft)}.card.warn .btn{background:var(--on);color:var(--ink)}.card.warn textarea{color:var(--ink);margin-top:8px}
+.rate .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.rate .chip{padding:10px 4px;min-height:42px;font-size:14px}.rate .seg+.seg .chip{border-radius:10px}
+details summary{cursor:pointer;list-style-position:outside}details ul{list-style:none;padding:0;margin:10px 0 0}details li{border-top:1px solid var(--line);padding:8px 0}
+.pot{list-style:none;padding:0;margin:0}.pot li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:8px 0}.pot em{font-style:normal;color:var(--accent);font-weight:600;text-align:right}
+.levelrow .checks label{margin:4px 10px 4px 0}
+/* Warm-up und Dehnen: der nächste Schritt ist der große Knopf */
+.controls.lead .btn:first-child{background:var(--button);color:var(--ink);font-weight:600}.controls.lead .btn.primary{flex:1.9;background:var(--ink);color:var(--on)}
+.link.skipall{margin:-6px 0 4px auto;min-height:34px}
+button:focus-visible,summary:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.panel:focus{outline:none}
+@media (prefers-reduced-motion:reduce){.pup-run,.pup-face,.pup-jump,.pup-tail,.pup-ear,.pup-shadow{animation:none}}
