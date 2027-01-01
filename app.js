@@ -49,7 +49,7 @@ function planFor(n) {
     if (used.has(id)) return;
     used.add(id);
     const e = ex.find(x => x.id === id);
-    items.push({ id, level: levelOf(e), plus: S.prog[id] || 0, block: slot.block });
+    items.push({ id, level: levelOf(e), plus: S.prog[id] || 0 });
   });
   const modes = enabledModes();
   return { n, mode: modes[n % modes.length], items };
@@ -200,6 +200,9 @@ function itemRow(it, n) {
   return `<li><span class="num">${n}</span><span class="grow"><b>${esc(ex.name)}</b><small>Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</small></span>${info('ex', it.id, `data-lv="${it.level}"`)}</li>`;
 }
 
+// Je Tabata zwei Übungen, die sich abwechseln
+const tabataPairs = items => Array.from({ length: Math.ceil(items.length / 2) }, (_, i) => items.slice(2 * i, 2 * i + 2));
+
 const screens = {
   home() {
     const n = S.history.length, w = weekOf(n), first = (w - 1) * 3;
@@ -219,7 +222,7 @@ const screens = {
   preview() {
     const p = arg;
     const list = p.mode === 'tabata'
-      ? ['A', 'B'].map(b => `<h3>Block ${b}</h3><ol class="list">${p.items.filter(i => i.block === b).map((it, k) => itemRow(it, k + 1)).join('')}</ol>`).join('')
+      ? tabataPairs(p.items).map((pair, n) => `<h3>Tabata ${n + 1}</h3><ol class="list">${pair.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`).join('')
       : `<ol class="list">${p.items.map((it, k) => itemRow(it, k + 1)).join('')}</ol>`;
     return `${header(`Woche ${weekOf(p.n)} · Einheit ${unitOf(p.n)}`)}
       <div class="card row between"><label>Modus <select data-change="mode">${enabledModes().map(k => `<option value="${k}" ${k === p.mode ? 'selected' : ''}>${D.modes[k].name}</option>`).join('')}</select></label>${info('mode', p.mode)}</div>
@@ -416,10 +419,10 @@ const MAIN = {
       ${nameLine(it, '', true)}${exerciseBody(ex, it.level)}<button class="btn primary wide sticky" data-act="setdone">Satz fertig</button>`;
   },
   tabata() {
-    const m = run.m, block = m.t % 2 === 0 ? 'A' : 'B', items = run.plan.items.filter(i => i.block === block);
-    const head = stepHead(`Tabata ${m.t + 1} von 4`, `Block ${block}`);
-    const rows = `<ol class="list ${m.playing ? 'huge' : ''}">${items.map((it, k) => itemRow(it, k + 1)).join('')}</ol>`;
-    if (m.playing) return `${head}<div class="phase work">20 s Belastung · 10 s Pause · 2 Runden</div>${m.song && SPOTIFY.connected() ? player() : ''}${rows}<button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
+    const m = run.m, pairs = tabataPairs(run.plan.items), items = pairs[m.t];
+    const head = stepHead(`Tabata ${m.t + 1} von ${pairs.length}`, 'Übung A und B im Wechsel');
+    const rows = `<ol class="list ${m.playing ? 'huge' : ''}">${items.map((it, k) => itemRow(it, 'AB'[k])).join('')}</ol>`;
+    if (m.playing) return `${head}<div class="phase work">20 s Belastung · 10 s Pause<br>A B A B A B A B</div>${m.song && SPOTIFY.connected() ? player() : ''}${rows}<button class="btn primary wide sticky" data-act="tabatadone">Tabata fertig</button>`;
     const id = SPOTIFY.playlistId(S.settings.playlist);
     let music;
     if (SPOTIFY.connected() && id) {
@@ -531,7 +534,7 @@ const ACT = {
     catch (e) { openSheet(`<h2>Song startet nicht</h2><p>${esc(e.message)}</p><a class="btn wide" href="https://open.spotify.com/track/${esc(s.id)}" target="_blank" rel="noopener">Song in Spotify öffnen</a><button class="btn wide" data-act="tabatago">Song läuft, los</button>`); }
   },
   tabatago() { $sheet.hidden = true; run.m.playing = true; run.m.song = ''; persist(); render(); window.scrollTo(0, 0); },
-  tabatadone() { if (SPOTIFY.connected()) SPOTIFY.pause(); if (run.m.t >= 3) return nextStage(); run.m = { t: run.m.t + 1, playing: false, song: '' }; persist(); render(); window.scrollTo(0, 0); },
+  tabatadone() { if (SPOTIFY.connected()) SPOTIFY.pause(); if (run.m.t >= tabataPairs(run.plan.items).length - 1) return nextStage(); run.m = { t: run.m.t + 1, playing: false, song: '' }; persist(); render(); window.scrollTo(0, 0); },
   rate(id, b) {
     const kind = b.dataset.kind, other = kind === 'easy' ? 'hard' : 'easy', a = arg[kind];
     if (a.includes(id)) a.splice(a.indexOf(id), 1); else { a.push(id); arg[other] = arg[other].filter(x => x !== id); }

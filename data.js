@@ -3,10 +3,10 @@
 window.DATA = {
   // Reihenfolge wechselt Unter-, Oberkörper und Rumpf ab
   slots: [
-    { cat: 'Knie & Waden', nth: 0, block: 'A', pick: 'squat' }, { cat: 'Drücken', nth: 0, block: 'A' },
-    { cat: 'Rumpf seitlich', nth: 0, block: 'B' }, { cat: 'Hüfte', nth: 0, block: 'B' },
-    { cat: 'Ziehen', nth: 0, block: 'B' }, { cat: 'Rumpf', nth: 0, block: 'A' },
-    { cat: 'Knie & Waden', nth: 1, block: 'A', pick: 'rest' }, { cat: 'Ganzkörper', nth: 0, block: 'B' }
+    { cat: 'Knie & Waden', nth: 0, pick: 'squat' }, { cat: 'Drücken', nth: 0 },
+    { cat: 'Rumpf seitlich', nth: 0 }, { cat: 'Hüfte', nth: 0 },
+    { cat: 'Ziehen', nth: 0 }, { cat: 'Rumpf', nth: 0 },
+    { cat: 'Knie & Waden', nth: 1, pick: 'rest' }, { cat: 'Ganzkörper', nth: 0 }
   ],
   // Bei 'Knie & Waden' ist immer eine dieser Übungen dabei, dazu eine der anderen
   squat: ['kniebeuge', 'ausfallschritt'],
@@ -20,7 +20,7 @@ window.DATA = {
     zirkel: { name: 'Zirkel', fields: { work: ['Belastung (s)', 40], rest: ['Pause (s)', 20], rounds: ['Runden', 2] },
       info: ['8 Stationen nacheinander, 2 Runden.', '40 s arbeiten, 20 s Pause. In der Pause siehst du die nächste Übung.', 'Anstrengung 6–7 von 10: Die Wiederholungen bleiben sauber.'] },
     tabata: { name: 'Tabata', fields: {},
-      info: ['4 Tabatas in der Folge A, B, A, B mit je 4 Übungen.', 'Jede Übung 20 s, dann 10 s Pause, alle 4 Übungen 2-mal durch. Der Song gibt den Takt vor, die App stoppt keine Zeit.', 'Einseitige Übungen: 1. Runde links, 2. Runde rechts.', 'Zwischen den Tabatas etwa 1 Minute Pause: trinken und den nächsten Song wählen.', 'Anstrengung 6–7 von 10, nicht bis zum Anschlag.'] },
+      info: ['4 Tabatas mit je 2 Übungen im Wechsel: A B A B A B A B.', 'Jedes Intervall: 20 s Belastung, 10 s Pause. Der Song gibt den Takt vor, die App stoppt keine Zeit.', 'Einseitige Übungen: abwechselnd links und rechts.', 'Zwischen den Tabatas etwa 1 Minute Pause: trinken und den nächsten Song wählen.', 'Anstrengung 6–7 von 10, nicht bis zum Anschlag.'] },
     emom: { name: 'EMOM', fields: { rounds: ['Runden', 2] },
       info: ['EMOM = jede Minute eine Übung, 8 Übungen, 2 Runden.', 'Mach die angegebenen Wiederholungen in ruhigem Tempo. Der Rest der Minute ist Pause.', 'Wenn weniger als 15 s Pause bleiben, mach beim nächsten Mal 2 Wiederholungen weniger.'] },
     wuerfel: { name: 'Würfel', fields: { rounds: ['Runden', 2], rest: ['Pause (s)', 30] },
