@@ -3,10 +3,9 @@
 const D = window.DATA, KEY = 'fitness-app-v1';
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- Speicher ----------
-const fresh = () => ({ v: 1, history: [], levels: {}, off: {}, edits: {}, custom: [], modes: {}, modeOff: {}, tests: [], testSkip: -1, current: null, settings: { sound: true, bands: '', clientId: '', playlist: '' } });
+const fresh = () => ({ v: 1, history: [], levels: {}, off: {}, edits: {}, custom: [], modes: {}, modeOff: {}, tests: [], prog: {}, testSkip: -1, current: null, settings: { sound: true, bands: '', clientId: '', playlist: '', warmPlaylist: '' } });
 let S = fresh(), storageOk = true;
 try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(fresh(), JSON.parse(raw)); } catch (e) { storageOk = false; }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; } catch (e) { storageOk = false; } };
@@ -21,10 +20,11 @@ function allExercises() {
 }
 const byId = id => allExercises().find(e => e.id === id);
 const levelOf = ex => Math.min(Math.max(S.levels[ex.id] || D.start[ex.id] || 1, 1), ex.levels.length);
-function target(ex, level) {
+function target(ex, level, plus) {
   const raw = (D.targets[ex.id] && (D.targets[ex.id][level - 1] || D.targets[ex.id].slice(-1)[0])) || (ex.hold ? '30s' : '12');
   const side = /x2$/.test(raw), hold = /s(x2)?$/.test(raw), n = parseInt(raw, 10);
-  return { n, side, hold };
+  const p = D.progression, step = hold ? p.seconds : side || n <= 8 ? p.repsSmall : p.reps;
+  return { n: n + (plus || 0) * step, base: n, side, hold };
 }
 const targetText = t => (t.hold ? t.n + ' s halten' : t.n + ' Wdh.') + (t.side ? ' je Seite' : '');
 
@@ -36,17 +36,20 @@ const modeParams = k => { const o = {}; for (const f in D.modes[k].fields) o[f] 
 // Jede Kategorie wird reihum durchlaufen; nach jedem Durchgang neu gemischt.
 function planFor(n) {
   const ex = allExercises().filter(e => !S.off[e.id]);
-  const perSession = {}; D.slots.forEach(s => perSession[s.cat] = Math.max(perSession[s.cat] || 0, s.nth + 1));
   const used = new Set(), items = [];
   D.slots.forEach(slot => {
-    const pool = ex.filter(e => e.cat === slot.cat).map(e => e.id);
+    let pool = ex.filter(e => e.cat === slot.cat).map(e => e.id), pos = n, id, tries = 0;
+    if (slot.pick) { const part = pool.filter(x => D.squat.includes(x) === (slot.pick === 'squat')); if (part.length) pool = part; }
     if (!pool.length) return;
-    let pos = n * perSession[slot.cat] + slot.nth, id, tries = 0;
-    do { id = shuffled(pool, slot.cat + Math.floor(pos / pool.length))[pos % pool.length]; pos++; } while (used.has(id) && ++tries < pool.length * 2);
+    if (pool.length > 1 && pool.includes(D.focus.id)) {
+      if (n % D.focus.every === 0) id = D.focus.id;
+      else { pool = pool.filter(x => x !== D.focus.id); pos = n - Math.floor(n / D.focus.every) - 1; }
+    }
+    if (!id || used.has(id)) do { id = shuffled(pool, slot.cat + (slot.pick || '') + Math.floor(pos / pool.length))[pos % pool.length]; pos++; } while (used.has(id) && ++tries < pool.length * 2);
     if (used.has(id)) return;
     used.add(id);
     const e = ex.find(x => x.id === id);
-    items.push({ id, level: levelOf(e), block: slot.block });
+    items.push({ id, level: levelOf(e), plus: S.prog[id] || 0, block: slot.block });
   });
   const modes = enabledModes();
   return { n, mode: modes[n % modes.length], items };
@@ -57,9 +60,41 @@ const testDue = () => { const n = S.history.length; return n % 12 === 0 && S.tes
 // ---------- Ton und Bildschirm ----------
 let audio = null, lock = null;
 function unlockAudio() { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} }
-function beep(freq = 880, dur = 0.14) {
+// Weiche Sinustöne in mittlerer Lage, mit sanftem Ein- und Ausschwingen (kein Knacken)
+function beep(freq = 523, dur = 0.18, delay = 0) {
   if (!S.settings.sound || !audio) return;
-  try { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = freq; g.gain.value = 0.12; o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime + dur); } catch (e) {}
+  try {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.025); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const TONE = { tick: 523, work: 659, rest: 392, done: 659 }; // C5, E5, G4
+const halfTone = () => { beep(587, 0.14); beep(587, 0.14, 0.2); };
+
+// ---------- Musik im Warm-up ----------
+const warmMusic = { state: '', error: '' };
+const warmId = () => SPOTIFY.playlistId(S.settings.warmPlaylist);
+async function startWarmMusic() {
+  if (!SPOTIFY.connected() || !warmId()) return;
+  warmMusic.state = 'starting'; warmMusic.error = '';
+  try {
+    await SPOTIFY.playShuffled(warmId());
+    if (!run || run.stage !== 'warmup') { SPOTIFY.pause(); warmMusic.state = ''; return; }
+    warmMusic.state = 'on'; if (run.paused != null) SPOTIFY.pause();
+  } catch (e) { warmMusic.state = 'error'; warmMusic.error = e.message; }
+  if (run && run.stage === 'warmup') render();
+}
+function stopWarmMusic() { if (warmMusic.state === 'on') SPOTIFY.pause(); warmMusic.state = ''; }
+function warmMusicBlock() {
+  const id = warmId();
+  if (!id) return '';
+  const link = `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Warm-up-Playlist in Spotify öffnen</a>`;
+  if (!SPOTIFY.connected()) return (warmMusic.error ? `<p class="note">${esc(warmMusic.error)}</p>` : '') + link;
+  if (warmMusic.state === 'on') return '<p class="soft center">♪ Warm-up-Playlist läuft im Shuffle</p>';
+  if (warmMusic.state === 'starting') return '<p class="soft center">♪ Musik wird gestartet …</p>';
+  return `${warmMusic.error ? `<p class="note">${esc(warmMusic.error)}</p>${link}` : ''}<button class="btn wide" data-act="warmmusic">♪ Musik starten</button>`;
 }
 async function keepAwake(on) {
   try { if (on && !lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } if (!on && lock) { await lock.release(); lock = null; } } catch (e) {}
@@ -71,14 +106,14 @@ let clock = 0, halfSpeed = false;
 function figure(ex, level, cls = '') {
   const l = ex.levels[level - 1];
   if (!l || !l.anim) return `<div class="nofig ${cls}">Für diese Übung gibt es keine Animation.</div>`;
-  return `<button class="fig ${cls}" data-act="pausefig" aria-label="Animation anhalten oder fortsetzen"><svg viewBox="0 0 240 212" data-ex="${esc(ex.id)}" data-lv="${level}">${FIG.render(l.anim, reduce ? 0.45 : (clock / l.anim.dur) % 1)}</svg></button>`;
+  return `<button class="fig ${cls}" data-act="pausefig" aria-label="Animation anhalten oder fortsetzen"><svg viewBox="0 0 240 212" data-ex="${esc(ex.id)}" data-lv="${level}">${FIG.render(l.anim, (clock / l.anim.dur) % 1)}</svg></button>`;
 }
 let lastFrame = 0;
 requestAnimationFrame(function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-  if (!reduce) clock += dt;
+  clock += dt;
   document.querySelectorAll('svg[data-ex]').forEach(svg => {
-    if (reduce || svg.parentNode.classList.contains('paused') || (!$sheet.hidden && !$sheet.contains(svg))) return;
+    if (svg.parentNode.classList.contains('paused') || (!$sheet.hidden && !$sheet.contains(svg))) return;
     const w = svg.dataset.lv === '0' ? WARMUP.find(x => x.id === svg.dataset.ex) : null;
     const ex = w ? null : EXERCISES.find(e => e.id === svg.dataset.ex), a = w ? w.anim : ex && ex.levels[svg.dataset.lv - 1].anim;
     if (a) svg.innerHTML = FIG.render(a, (clock / a.dur) % 1);
@@ -86,7 +121,7 @@ requestAnimationFrame(function frame(now) {
   requestAnimationFrame(frame);
 });
 
-const warmFigure = w => `<button class="fig big" data-act="pausefig" aria-label="Animation anhalten oder fortsetzen"><svg viewBox="0 0 240 212" data-ex="${w.id}" data-lv="0">${FIG.render(w.anim, reduce ? 0.45 : (clock / w.anim.dur) % 1)}</svg></button>`;
+const warmFigure = w => `<button class="fig big" data-act="pausefig" aria-label="Animation anhalten oder fortsetzen"><svg viewBox="0 0 240 212" data-ex="${w.id}" data-lv="0">${FIG.render(w.anim, (clock / w.anim.dur) % 1)}</svg></button>`;
 
 // ---------- Info-Fenster ----------
 const info = (act, id, extra = '') => `<button class="i" data-act="${act}" data-id="${esc(id)}" ${extra} aria-label="Info">i</button>`;
@@ -121,7 +156,7 @@ const screens = {
       ${flash ? `<p class="card ok">${esc(flash)}</p>` : ''}
       ${storageOk ? '' : '<p class="card warn">Speichern funktioniert hier nicht. Fortschritt geht beim Schließen verloren.</p>'}
       ${S.current ? '<div class="card"><b>Angefangene Einheit</b><div class="row"><button class="btn primary" data-act="resume">Fortsetzen</button><button class="btn" data-act="discard">Verwerfen</button></div></div>' : ''}
-      ${testDue() ? '<div class="card accent"><b>Testtag</b><p>Kurz messen, wo du stehst (ca. 10 Minuten).</p><div class="row"><button class="btn primary" data-act="go" data-id="test">Test starten</button><button class="btn" data-act="skiptest">Diesmal auslassen</button></div></div>' : ''}
+      ${testDue() ? '<div class="card accent"><b>Testtag</b><p>Erst Warm-up, dann kurz messen, wo du stehst (ca. 15 Minuten).</p><div class="row"><button class="btn primary" data-act="starttest">Test starten</button><button class="btn" data-act="skiptest">Diesmal auslassen</button></div></div>' : ''}
       <div class="units">${units}</div>
       <nav><button class="btn" data-act="go" data-id="catalog">Übungen &amp; Modi</button><button class="btn" data-act="go" data-id="history">Verlauf</button><button class="btn" data-act="go" data-id="settings">Einstellungen</button></nav>`;
   },
@@ -156,7 +191,7 @@ const screens = {
     const h = S.history.slice().reverse();
     return `${header('Verlauf')}
       ${S.tests.length ? `<div class="card scroll"><table><tr><th>Datum</th><th>Liege&shy;stütz</th><th>Wandsitz</th><th>Stütz</th><th>Seite l/r</th></tr>${S.tests.map(t => `<tr><td>${esc(t.date)}</td><td>${esc(t.pushups || '–')}</td><td>${esc(t.wall || '–')}</td><td>${esc(t.plank || '–')}</td><td>${esc(t.sideL || '–')} / ${esc(t.sideR || '–')}</td></tr>`).join('')}</table></div>` : ''}
-      ${h.length ? `<ol class="list">${h.map((s, i) => `<li><span class="grow"><b>Woche ${weekOf(h.length - 1 - i)} · Einheit ${unitOf(h.length - 1 - i)}</b><small>${esc(s.date)} · ${esc(D.modes[s.mode].name)}${s.easy.length ? ' · ' + s.easy.length + '× leicht' : ''}${s.hard.length ? ' · ' + s.hard.length + '× schwer' : ''}</small></span></li>`).join('')}</ol>` : '<p class="soft">Noch keine Einheit abgeschlossen.</p>'}`;
+      ${h.length ? `<ol class="list">${h.map((s, i) => `<li><span class="grow"><b>Woche ${weekOf(h.length - 1 - i)} · Einheit ${unitOf(h.length - 1 - i)}</b><small>${esc(s.date)} · ${esc(D.modes[s.mode].name)}${s.easy.length ? ' · ' + s.easy.length + '× leicht' : ''}${s.hard.length ? ' · ' + s.hard.length + '× schwer' : ''}${s.rounds ? ` · Runden: ${s.rounds[0]} + ${s.rounds[1]}` : ''}</small></span></li>`).join('')}</ol>` : '<p class="soft">Noch keine Einheit abgeschlossen.</p>'}`;
   },
   catalog() {
     const ex = allExercises();
@@ -184,13 +219,15 @@ const screens = {
     const st = S.settings, on = SPOTIFY.connected();
     return `${header('Einstellungen')}${flash ? `<p class="card ok">${esc(flash)}</p>` : ''}
       <div class="card"><label class="inline"><input type="checkbox" data-change="sound" ${st.sound ? 'checked' : ''}> Signaltöne</label>
+        <button class="btn wide" data-act="testbeep">Signaltöne anhören</button>
         <label>Meine Bänder<input data-change="bands" value="${esc(st.bands)}" placeholder="z. B. gelb = leicht, rot = stärker"></label></div>
-      <div class="card"><h3>Spotify für Tabata</h3>
-        <label>Link zur Playlist<input data-change="playlist" value="${esc(st.playlist)}" placeholder="https://open.spotify.com/playlist/…"></label>
+      <div class="card"><h3>Spotify</h3>
+        <label>Warm-up-Playlist (läuft im Shuffle)<input data-change="warmPlaylist" value="${esc(st.warmPlaylist)}" placeholder="https://open.spotify.com/playlist/…"></label>
+        <label>Tabata-Playlist<input data-change="playlist" value="${esc(st.playlist)}" placeholder="https://open.spotify.com/playlist/…"></label>
         <label>Client-ID<input data-change="clientId" value="${esc(st.clientId)}" autocapitalize="off" autocorrect="off"></label>
         <p class="soft">Diese Adresse im Spotify-Dashboard als „Redirect URI“ eintragen:</p><p class="code">${esc(SPOTIFY.redirectUri())}</p>
         <div class="row">${on ? '<span class="grow">✓ verbunden</span><button class="btn" data-act="splogout">Trennen</button>' : '<button class="btn primary" data-act="splogin">Mit Spotify verbinden</button>'}</div>
-        <p class="soft">Ohne Verbindung öffnet die App beim Tabata einfach die Playlist in Spotify.</p></div>
+        <p class="soft">Ohne Verbindung zeigt die App nur Links zu den Playlists.</p></div>
       <div class="card"><h3>Sicherung</h3><p class="soft">Die Daten liegen nur auf diesem Gerät. Ab und zu sichern.</p>
         <div class="row"><button class="btn" data-act="export">Sicherung speichern</button><button class="btn" data-act="copybackup">Als Text kopieren</button></div>
         <label>Wiederherstellen: Datei wählen<input type="file" accept=".json,application/json" data-change="importfile"></label>
@@ -210,6 +247,7 @@ const persist = () => { S.current = { plan: run.plan, stage: run.stage, m: run.m
 function startRun(plan, stage = 'warmup', m = null) {
   run = { plan, stage, m }; unlockAudio(); keepAwake(true); view = 'run';
   enterStage(stage, m);
+  if (stage === 'warmup') { startWarmMusic(); render(); }
 }
 function enterStage(stage, m) {
   run.stage = stage; run.m = m;
@@ -219,6 +257,9 @@ function enterStage(stage, m) {
   persist(); render(); window.scrollTo(0, 0);
 }
 function nextStage() {
+  if (run.stage === 'warmup') stopWarmMusic();
+  if (run.plan.mode === 'test') { S.current = null; save(); return go('test', {}); }
+  if (run.stage === 'main' && run.plan.mode === 'amrap') run.plan.rounds = run.m.rounds.slice();
   const i = ORDER.indexOf(run.stage);
   if (i < ORDER.length - 1) return enterStage(ORDER[i + 1], null);
   const plan = run.plan; S.current = { plan, stage: 'feedback' }; save();
@@ -229,13 +270,13 @@ const warmList = () => WARMUP.filter(w => run.plan.mode !== 'tabata' || !w.skipT
 const warmSec = k => k ? warmList()[k - 1].sec : D.warmup.prep;
 function warmStep(step) {
   const k = run.m.k + step;
-  if (k > warmList().length) { beep(660, 0.5); return nextStage(); }
+  if (k > warmList().length) { beep(TONE.done, 0.6); return nextStage(); }
   run.m = { k: Math.max(0, k) }; setTimer(warmSec(run.m.k)); persist(); render(); window.scrollTo(0, 0);
-  beep(990, 0.25);
+  beep(TONE.work, 0.45);
 }
 const item = i => run.plan.items[i];
 const exOf = it => byId(it.id);
-const stepHead = (title, sub) => `<header class="run"><button class="back" data-act="quit" aria-label="Unterbrechen">✕</button><div><h1>${esc(title)}</h1><small>${esc(sub || '')}</small></div>${info('mode', run.plan.mode)}</header>`;
+const stepHead = (title, sub) => `<header class="run"><button class="back" data-act="quit" aria-label="Unterbrechen">✕</button><div><h1>${esc(title)}</h1><small>${esc(sub || '')}</small></div>${D.modes[run.plan.mode] ? info('mode', run.plan.mode) : ''}</header>`;
 const timerBlock = () => `<div class="timer" id="timer">${fmt(remaining())}</div><div class="bar"><i id="bar"></i></div>`;
 const controls = extra => `<div class="controls"><button class="btn" data-act="pause">${run.paused != null ? 'Weiter' : 'Pause'}</button>${extra}</div>`;
 const nameLine = (it, sub, shown) => { const ex = exOf(it); return `<div class="now"><div class="row between"><h2>${esc(ex.name)}</h2>${shown ? '' : info('ex', it.id, `data-lv="${it.level}"`)}</div><p class="soft">Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</p>${sub || ''}</div>`; };
@@ -259,7 +300,7 @@ function initMain(m) {
 }
 function diceTarget(base, die) {
   if (base.hold) return Object.assign({}, base, { n: Math.round(base.n * (0.7 + die * 0.1) / 5) * 5 });
-  return Object.assign({}, base, { n: base.n >= 12 && !base.side ? die * 2 + 10 : Math.max(2, Math.round(base.n * (0.7 + die * 0.1))) });
+  return Object.assign({}, base, { n: base.base >= 12 && !base.side ? die * 2 + 10 + base.n - base.base : Math.max(2, Math.round(base.n * (0.7 + die * 0.1))) });
 }
 const DIE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 let tracks = null, trackError = '';
@@ -273,18 +314,18 @@ async function loadTracks() {
 const RUN = {
   warmup() {
     const list = warmList(), k = run.m.k, w = list[Math.max(0, k - 1)], nxt = list[k];
-    return `${stepHead('Warm-up', k ? `${k} von ${list.length}` : 'Matte und Hula-Hoop bereitlegen')}${k ? '' : '<div class="phase">Gleich geht es los</div>'}${timerBlock()}
+    return `${stepHead('Warm-up', k ? `${k} von ${list.length}` : 'Matte und Hula-Hoop bereitlegen')}${warmMusicBlock()}${k ? '' : '<div class="phase">Gleich geht es los</div>'}${timerBlock()}
       <div class="card"><h2>${esc(w.name)}</h2>${k && w.half ? `<p class="soft">Zur Halbzeit: ${esc(w.half)}</p>` : ''}${warmFigure(w)}<p>${esc(w.text)}</p></div>
-      ${k ? `<p class="soft center">${nxt ? 'Danach: ' + esc(nxt.name) : 'Danach beginnt der Hauptteil'}</p>` : ''}<button class="link" data-act="next">Warm-up überspringen</button>
+      ${k ? `<p class="soft center">${nxt ? 'Danach: ' + esc(nxt.name) : run.plan.mode === 'test' ? 'Danach kommt der Test' : 'Danach beginnt der Hauptteil'}</p>` : ''}<button class="link" data-act="next">Warm-up überspringen</button>
       ${controls('<button class="btn" data-act="warmprev">‹ Zurück</button><button class="btn" data-act="warmnext">Weiter ›</button>')}`;
   },
-  cool: () => { const [name, text] = D.stretches[run.m.i]; return `${stepHead('Dehnen', `${run.m.i + 1} von ${D.stretches.length}`)}${timerBlock()}<div class="card"><h2>${esc(name)}</h2><p>${esc(text)}</p></div>${controls(`<button class="btn primary" data-act="stretchnext">${run.m.i === D.stretches.length - 1 ? 'Fertig' : 'Nächste Dehnung'}</button>`)}`; },
+  cool: () => { const [name, text] = D.stretches[run.m.i]; return `${stepHead('Dehnen', `${run.m.i + 1} von ${D.stretches.length}`)}${timerBlock()}<div class="card"><h2>${esc(name)}</h2>${D.stretches[run.m.i][3] ? '<p class="soft">Zur Halbzeit: Seite wechseln</p>' : ''}<p>${esc(text)}</p></div>${controls(`<button class="btn primary" data-act="stretchnext">${run.m.i === D.stretches.length - 1 ? 'Fertig' : 'Nächste Dehnung'}</button>`)}`; },
   main: () => MAIN[run.plan.mode]()
 };
 
 const MAIN = {
   zirkel() {
-    const list = phases(), ph = list[run.m.k], it = item(ph.i), t = target(exOf(it), it.level), rounds = modeParams('zirkel').rounds;
+    const list = phases(), ph = list[run.m.k], it = item(ph.i), t = target(exOf(it), it.level, it.plus), rounds = modeParams('zirkel').rounds;
     const sub = `Runde ${(ph.r || 0) + 1} von ${rounds} · Station ${ph.type === 'rest' ? (ph.i || run.plan.items.length) : ph.i + 1} von ${run.plan.items.length}`;
     const body = ph.type === 'work'
       ? nameLine(it, `${t.side ? '<p class="note">Zur Halbzeit die Seite wechseln.</p>' : ''}${D.notes[it.id + ':' + it.level] ? `<p class="note">${esc(D.notes[it.id + ':' + it.level])}</p>` : ''}`)
@@ -292,7 +333,7 @@ const MAIN = {
     return `${stepHead('Zirkel', sub)}<div class="${ph.type === 'work' ? 'phase work' : 'phase'}">${ph.type === 'work' ? 'Los!' : ph.type === 'rest' ? 'Pause' : 'Gleich geht es los'}</div>${timerBlock()}${body}${controls('<button class="btn" data-act="prevphase">‹ Zurück</button><button class="btn" data-act="skipphase">Überspringen ›</button>')}`;
   },
   emom() {
-    const list = phases(), ph = list[run.m.k], it = item(ph.i), ex = exOf(it), t = target(ex, it.level), rounds = modeParams('emom').rounds;
+    const list = phases(), ph = list[run.m.k], it = item(ph.i), ex = exOf(it), t = target(ex, it.level, it.plus), rounds = modeParams('emom').rounds;
     const nextPh = list[run.m.k + 1];
     let body;
     if (ph.type === 'prep') body = preview(it, 'Mach dich bereit');
@@ -302,7 +343,7 @@ const MAIN = {
   },
   amrap() {
     const m = run.m, items = run.plan.items.slice(m.block * 4, m.block * 4 + 4), min = modeParams('amrap').minutes;
-    const rows = items.map(it => { const ex = exOf(it); return `<li><span class="grow"><b>${esc(targetText(target(ex, it.level)))} ${esc(ex.name)}</b><small>Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</small></span>${info('ex', it.id, `data-lv="${it.level}"`)}</li>`; }).join('');
+    const rows = items.map(it => { const ex = exOf(it); return `<li><span class="grow"><b>${esc(targetText(target(ex, it.level, it.plus)))} ${esc(ex.name)}</b><small>Stufe ${it.level}: ${esc(ex.levels[it.level - 1].label)}</small></span>${info('ex', it.id, `data-lv="${it.level}"`)}</li>`; }).join('');
     const head = stepHead('AMRAP', `Block ${m.block + 1} von 2`);
     if (m.phase === 'intro') return `${head}<p>So viele Runden wie möglich in ${min} Minuten.</p><ol class="list">${rows}</ol><button class="btn primary wide" data-act="amrapstart">Block starten</button>`;
     if (m.phase === 'rest') return `${head}<div class="phase">Pause</div>${timerBlock()}<p>Block 1, geschaffte Runden: ${m.rounds[0]}</p><ol class="list">${rows}</ol>${preview(items[0], 'Gleich zuerst')}${controls('<button class="btn primary" data-act="amrapstart">Block 2 starten</button>')}`;
@@ -313,7 +354,7 @@ const MAIN = {
     const head = stepHead('Würfel', `Satz ${Math.min(m.done + 1, total)} von ${total}`);
     if (m.phase === 'roll') return `${head}<button class="die" data-act="roll">⚄<span>Würfeln</span></button>`;
     if (m.phase === 'rest') return `${head}<div class="phase">Pause</div>${timerBlock()}<button class="die small" data-act="roll">⚄<span>Würfeln</span></button>`;
-    const it = item(m.cur), ex = exOf(it), t = diceTarget(target(ex, it.level), m.die);
+    const it = item(m.cur), ex = exOf(it), t = diceTarget(target(ex, it.level, it.plus), m.die);
     return `${head}<div class="rolled">${DIE[m.die]}</div><div class="big-target">${esc(targetText(t))}</div>
       ${t.hold ? `${run.total ? timerBlock() : ''}<button class="btn wide" data-act="holdtimer" data-id="${t.n}">${run.total ? 'Timer neu starten' : 'Timer starten (' + t.n + ' s)'}</button>` : ''}
       ${nameLine(it, '', true)}${exerciseBody(ex, it.level)}<button class="btn primary wide sticky" data-act="setdone">Satz fertig</button>`;
@@ -330,7 +371,7 @@ const MAIN = {
         : !tracks ? '<p class="soft">Playlist wird geladen …</p><button class="btn wide" data-act="tabatago">Ohne Auswahl starten</button>'
         : `<ul class="songs">${tracks.map((s, k) => `<li><button data-act="song" data-id="${k}"><b>${esc(s.name)}</b><small>${esc(s.artist)}</small></button></li>`).join('')}</ul>`;
     } else {
-      music = `${id ? `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a>` : '<p class="soft">Noch keine Playlist hinterlegt (Einstellungen). Starte deinen Tabata-Song selbst.</p>'}<button class="btn primary wide" data-act="tabatago">Song läuft, los</button>`;
+      music = `${trackError ? `<p class="note">${esc(trackError)}</p>` : ''}${id ? `<a class="btn wide" href="https://open.spotify.com/playlist/${esc(id)}" target="_blank" rel="noopener">Playlist in Spotify öffnen</a>` : '<p class="soft">Noch keine Playlist hinterlegt (Einstellungen). Starte deinen Tabata-Song selbst.</p>'}<button class="btn primary wide" data-act="tabatago">Song läuft, los</button>`;
     }
     return `${head}${m.t ? '<div class="phase">Pause · etwa 1 Minute trinken</div>' : ''}${rows}<div class="card"><h3>Song für dieses Tabata</h3>${music}</div>${preview(items[0], 'Erste Übung')}`;
   }
@@ -338,21 +379,21 @@ const MAIN = {
 
 function advance(step) {
   const list = phases(), k = run.m.k + step;
-  if (k >= list.length) { beep(660, 0.5); return nextStage(); }
+  if (k >= list.length) { beep(TONE.done, 0.6); return nextStage(); }
   run.m = { k: Math.max(0, k) }; setTimer(list[run.m.k].sec); persist(); render();
-  beep(list[run.m.k].type === 'rest' ? 520 : 990, 0.25);
+  beep(list[run.m.k].type === 'rest' ? TONE.rest : TONE.work, 0.45);
 }
 function expired() {
   const mode = run.plan.mode;
   if (run.stage === 'warmup') return warmStep(1);
-  if (run.stage === 'cool') { beep(660, 0.4); run.total = 0; return; }
+  if (run.stage === 'cool') { beep(TONE.work, 0.45); return ACT.stretchnext(); }
   if (mode === 'zirkel' || mode === 'emom') return advance(1);
   if (mode === 'amrap') {
-    beep(660, 0.5);
+    beep(TONE.done, 0.6);
     if (run.m.phase === 'work') return amrapEnd();
     run.total = 0; return;
   }
-  beep(880, 0.4); run.total = 0;
+  beep(TONE.done, 0.45); run.total = 0;
 }
 function amrapEnd() {
   if (run.m.block === 0) { run.m = Object.assign({}, run.m, { phase: 'rest', block: 1 }); setTimer(60); persist(); render(); }
@@ -365,11 +406,12 @@ setInterval(() => {
   if (t) t.textContent = fmt(left);
   if (bar) bar.style.width = Math.max(0, Math.min(100, 100 * left / run.total)) + '%';
   const sec = Math.ceil(left);
-  if (sec <= 3 && sec > 0 && !run.mark[sec]) { run.mark[sec] = 1; beep(700, 0.08); }
-  if (run.stage === 'warmup' && run.m.k && warmList()[run.m.k - 1].half && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; beep(1200, 0.3); }
+  if (sec <= 3 && sec > 0 && !run.mark[sec]) { run.mark[sec] = 1; beep(TONE.tick, 0.18); }
+  if (run.stage === 'warmup' && run.m.k && warmList()[run.m.k - 1].half && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; halfTone(); }
+  if (run.stage === 'cool' && D.stretches[run.m.i][3] && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; halfTone(); }
   if (run.stage === 'main' && run.plan.mode === 'zirkel') {
     const ph = phases()[run.m.k];
-    if (ph.type === 'work' && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; const it = item(ph.i); if (target(exOf(it), it.level).side) beep(1200, 0.3); }
+    if (ph.type === 'work' && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; const it = item(ph.i); if (target(exOf(it), it.level).side) halfTone(); }
   }
   if (left <= 0) expired();
 }, 200);
@@ -387,19 +429,26 @@ const ACT = {
   go(id, b) { sw.t0 = 0; if (id === 'test') return go('test', {}); if (id === 'edit') return go('edit', b.dataset.ex || null); go(id); },
   preview() { go('preview', planFor(S.history.length)); },
   start() { startRun(arg); },
+  starttest() { startRun({ mode: 'test', n: S.history.length, items: [] }); },
+  warmmusic() { startWarmMusic(); render(); },
+  testbeep() { unlockAudio(); [0, 1, 2].forEach(i => beep(TONE.tick, 0.18, i)); beep(TONE.work, 0.45, 3); },
   resume() { const c = S.current; if (c.stage === 'feedback') return go('feedback', { plan: c.plan, easy: [], hard: [] }); startRun(c.plan, c.stage, c.m); },
   discard() { S.current = null; save(); render(); },
   skiptest() { S.testSkip = S.history.length; save(); render(); },
-  quit() { persist(); go('home'); },
+  quit() { stopWarmMusic(); persist(); go('home'); },
   next() { nextStage(); },
   stretchnext() { if (run.m.i >= D.stretches.length - 1) return nextStage(); enterStage('cool', { i: run.m.i + 1 }); },
-  pause() { if (run.paused == null) run.paused = remaining(); else { run.end = Date.now() + run.paused * 1000; run.paused = null; } render(); },
+  pause() {
+    if (run.paused == null) run.paused = remaining(); else { run.end = Date.now() + run.paused * 1000; run.paused = null; }
+    if (run.stage === 'warmup' && warmMusic.state === 'on') run.paused == null ? SPOTIFY.resume() : SPOTIFY.pause();
+    render();
+  },
   warmnext() { warmStep(1); },
   warmprev() { warmStep(-1); },
   skipphase() { advance(1); },
   prevphase() { advance(-1); },
   emomdone() { run.m.done = true; persist(); render(); },
-  amrapstart() { run.m.phase = 'work'; setTimer(modeParams('amrap').minutes * 60); beep(990, 0.3); persist(); render(); },
+  amrapstart() { run.m.phase = 'work'; setTimer(modeParams('amrap').minutes * 60); beep(TONE.work, 0.45); persist(); render(); },
   amrapend() { amrapEnd(); },
   round() { run.m.rounds[run.m.block]++; persist(); render(); },
   roll() {
@@ -407,7 +456,7 @@ const ACT = {
     const k = Math.floor(Math.random() * m.left.length); m.cur = m.left.splice(k, 1)[0]; m.die = 1 + Math.floor(Math.random() * 6); m.phase = 'set'; run.total = 0; run.paused = null;
     persist(); render(); window.scrollTo(0, 0);
   },
-  holdtimer(id) { setTimer(Number(id)); beep(990, 0.2); render(); },
+  holdtimer(id) { setTimer(Number(id)); beep(TONE.work, 0.45); render(); },
   setdone() {
     const m = run.m; m.done++;
     if (m.done >= run.plan.items.length * modeParams('wuerfel').rounds) return nextStage();
@@ -428,12 +477,17 @@ const ACT = {
   finish() {
     const p = arg.plan, changes = [];
     p.items.forEach(it => {
-      const ex = byId(it.id), delta = arg.easy.includes(it.id) ? 1 : arg.hard.includes(it.id) ? -1 : 0;
-      if (!delta) return;
-      const lv = Math.min(Math.max(it.level + delta, 1), ex.levels.length);
+      const ex = byId(it.id), max = ex.levels.length;
+      let delta = arg.easy.includes(it.id) ? 1 : arg.hard.includes(it.id) ? -1 : 0, plus = 0;
+      if (!delta) {
+        plus = (S.prog[it.id] || 0) + 1;
+        if (plus >= D.progression.sessions) { if (it.level < max) { delta = 1; plus = 0; } else plus = D.progression.sessions; }
+      }
+      S.prog[it.id] = plus;
+      const lv = Math.min(Math.max(it.level + delta, 1), max);
       if (lv !== it.level) { S.levels[it.id] = lv; changes.push(`${ex.name}: Stufe ${it.level} → ${lv}`); }
     });
-    S.history.push({ date: today(), mode: p.mode, items: p.items.map(i => ({ id: i.id, level: i.level })), easy: arg.easy, hard: arg.hard });
+    S.history.push({ date: today(), mode: p.mode, items: p.items.map(i => ({ id: i.id, level: i.level })), easy: arg.easy, hard: arg.hard, rounds: p.rounds });
     S.current = null; save();
     flash = 'Einheit gespeichert.' + (changes.length ? ' ' + changes.join(', ') : '');
     go('home');
@@ -489,10 +543,11 @@ const CHANGE = {
   modeon: el => { S.modeOff[el.dataset.id] = !el.checked; },
   modeparam: el => { const k = el.dataset.id; S.modes[k] = Object.assign({}, S.modes[k], { [el.dataset.f]: Math.max(1, Math.round(Number(el.value)) || D.modes[k].fields[el.dataset.f][1]) }); },
   exon: el => { S.off[el.dataset.id] = !el.checked; el.closest('.card').classList.toggle('off', !el.checked); },
-  level: el => { S.levels[el.dataset.id] = Number(el.value); },
+  level: el => { S.levels[el.dataset.id] = Number(el.value); delete S.prog[el.dataset.id]; },
   sound: el => { S.settings.sound = el.checked; },
   bands: el => { S.settings.bands = el.value.trim(); },
   playlist: el => { S.settings.playlist = el.value.trim(); tracks = null; trackError = ''; },
+  warmPlaylist: el => { S.settings.warmPlaylist = el.value.trim(); },
   clientId: el => { S.settings.clientId = el.value.trim(); }
 };
 document.addEventListener('change', e => {

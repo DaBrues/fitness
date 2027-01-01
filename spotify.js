@@ -24,7 +24,11 @@ async function login(clientId) {
 async function tokenRequest(params) {
   const res = await fetch('https://accounts.spotify.com/api/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error_description || data.error || 'Anmeldung fehlgeschlagen');
+  if (!res.ok) {
+    // Spotify lässt die Anmeldung nach 6 Monaten ablaufen
+    if (data.error === 'invalid_grant' && params.grant_type === 'refresh_token') { write({}); throw new Error('Die Spotify-Anmeldung ist abgelaufen. Unter „Einstellungen“ neu verbinden.'); }
+    throw new Error(data.error_description || data.error || 'Anmeldung fehlgeschlagen');
+  }
   const s = read();
   s.access = data.access_token; s.refresh = data.refresh_token || s.refresh; s.expires = Date.now() + (data.expires_in - 60) * 1000;
   delete s.verifier; delete s.state;
@@ -46,7 +50,7 @@ async function api(path, options) {
   let s = read();
   if (Date.now() > s.expires) { await tokenRequest({ grant_type: 'refresh_token', refresh_token: s.refresh, client_id: s.clientId }); s = read(); }
   const res = await fetch('https://api.spotify.com/v1' + path, Object.assign({ headers: { Authorization: 'Bearer ' + s.access, 'Content-Type': 'application/json' } }, options));
-  if (!res.ok) { const err = new Error(res.status === 403 ? 'Zugriff verweigert. Premium, Eintrag im Spotify-Dashboard und eigene oder mitbearbeitete Playlist prüfen.' : 'Spotify antwortet mit Fehler ' + res.status + '.'); err.status = res.status; throw err; }
+  if (!res.ok) { const err = new Error(res.status === 403 ? 'Zugriff verweigert. Premium, Eintrag im Spotify-Dashboard und Sichtbarkeit der Playlist prüfen.' : 'Spotify antwortet mit Fehler ' + res.status + '.'); err.status = res.status; throw err; }
   const text = await res.text();
   try { return text ? JSON.parse(text) : null; } catch (e) { return null; }
 }
@@ -71,5 +75,17 @@ async function play(uri) {
   }
 }
 const pause = () => api('/me/player/pause', { method: 'PUT' }).catch(() => {});
-window.SPOTIFY = { login, logout, connected, handleRedirect, tracks, play, pause, playlistId, redirectUri };
+const resume = () => api('/me/player/play', { method: 'PUT' }).catch(() => {});
+// Ganze Playlist im Zufallsmodus, Start bei einem zufälligen Titel
+async function playShuffled(id) {
+  const list = ((await api('/me/player/devices')) || {}).devices || [];
+  const dev = list.find(x => x.is_active) || list.find(x => x.type === 'Smartphone') || list[0];
+  if (!dev) throw new Error('Kein Spotify-Gerät gefunden. Spotify-App kurz öffnen, dann noch einmal tippen.');
+  const q = 'device_id=' + encodeURIComponent(dev.id), body = { context_uri: 'spotify:playlist:' + id };
+  await api('/me/player/shuffle?state=true&' + q, { method: 'PUT' }).catch(() => {});
+  try { const p = await api(`/playlists/${id}/items?limit=1`); if (p && p.total > 1) body.offset = { position: Math.floor(Math.random() * p.total) }; } catch (e) {}
+  const start = () => api('/me/player/play?' + q, { method: 'PUT', body: JSON.stringify(body) });
+  try { await start(); } catch (e) { if (!body.offset) throw e; delete body.offset; await start(); }
+}
+window.SPOTIFY = { login, logout, connected, handleRedirect, tracks, play, playShuffled, pause, resume, playlistId, redirectUri };
 })();

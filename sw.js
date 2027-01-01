@@ -1,5 +1,5 @@
 // Lädt immer die neueste Fassung aus dem Netz; ohne Netz kommt die gespeicherte.
-const CACHE = 'fitness-2';
+const CACHE = 'fitness-3';
 const FILES = ['./', 'index.html', 'styles.css', 'figures.js', 'exercises.js', 'warmup.js', 'data.js', 'spotify.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });

@@ -3,11 +3,17 @@
 window.DATA = {
   // Reihenfolge wechselt Unter-, Oberkörper und Rumpf ab
   slots: [
-    { cat: 'Knie & Waden', nth: 0, block: 'A' }, { cat: 'Drücken', nth: 0, block: 'A' },
+    { cat: 'Knie & Waden', nth: 0, block: 'A', pick: 'squat' }, { cat: 'Drücken', nth: 0, block: 'A' },
     { cat: 'Rumpf seitlich', nth: 0, block: 'B' }, { cat: 'Hüfte', nth: 0, block: 'B' },
     { cat: 'Ziehen', nth: 0, block: 'B' }, { cat: 'Rumpf', nth: 0, block: 'A' },
-    { cat: 'Knie & Waden', nth: 1, block: 'A' }, { cat: 'Ganzkörper', nth: 0, block: 'B' }
+    { cat: 'Knie & Waden', nth: 1, block: 'A', pick: 'rest' }, { cat: 'Ganzkörper', nth: 0, block: 'B' }
   ],
+  // Bei 'Knie & Waden' ist immer eine dieser Übungen dabei, dazu eine der anderen
+  squat: ['kniebeuge', 'ausfallschritt'],
+  // Schwachpunkt: diese Übung kommt in jeder zweiten Einheit
+  focus: { id: 'seitstuetz', every: 2 },
+  // Steigerung: ohne „extrem schwer“ jedes Mal etwas mehr, beim dritten Mal die nächste Stufe
+  progression: { sessions: 3, reps: 2, repsSmall: 1, seconds: 5 },
   categories: ['Knie & Waden', 'Hüfte', 'Drücken', 'Ziehen', 'Rumpf', 'Rumpf seitlich', 'Ganzkörper'],
   modeOrder: ['zirkel', 'tabata', 'emom', 'wuerfel', 'amrap'],
   modes: {
@@ -62,10 +68,10 @@ window.DATA = {
     seitstuetz: 1, kniebeuge_druecken: 2, raupe: 1, kreuzheben_rudern: 1 },
   warmup: { prep: 10 },
   stretches: [
-    ['Hüftbeuger (je Seite)', 'Ein Knie am Boden, Becken sanft nach vorn schieben, Oberkörper aufrecht.', 60],
-    ['Oberschenkel-Rückseite (je Seite)', 'Ferse vorn aufsetzen, Bein fast gestreckt, mit geradem Rücken nach vorn neigen.', 60],
-    ['Waden (je Seite)', 'Hände an die Wand, hinteres Bein gestreckt, Ferse am Boden.', 60],
-    ['Brust', 'Unterarm an Türrahmen oder Wand, Oberkörper leicht wegdrehen. Beide Seiten.', 60],
+    ['Hüftbeuger (je Seite)', 'Ein Knie am Boden, Becken sanft nach vorn schieben, Oberkörper aufrecht.', 60, true],
+    ['Oberschenkel-Rückseite (je Seite)', 'Ferse vorn aufsetzen, Bein fast gestreckt, mit geradem Rücken nach vorn neigen.', 60, true],
+    ['Waden (je Seite)', 'Hände an die Wand, hinteres Bein gestreckt, Ferse am Boden.', 60, true],
+    ['Brust', 'Unterarm an Türrahmen oder Wand, Oberkörper leicht wegdrehen.', 60, true],
     ['Rücken', 'Kindhaltung: Gesäß zu den Fersen, Arme lang nach vorn, ruhig atmen.', 30]
   ]
 };
