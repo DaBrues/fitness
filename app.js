@@ -79,11 +79,14 @@ requestAnimationFrame(function frame(now) {
   if (!reduce) clock += dt;
   document.querySelectorAll('svg[data-ex]').forEach(svg => {
     if (reduce || svg.parentNode.classList.contains('paused') || (!$sheet.hidden && !$sheet.contains(svg))) return;
-    const ex = EXERCISES.find(e => e.id === svg.dataset.ex), a = ex && ex.levels[svg.dataset.lv - 1].anim;
+    const w = svg.dataset.lv === '0' ? WARMUP.find(x => x.id === svg.dataset.ex) : null;
+    const ex = w ? null : EXERCISES.find(e => e.id === svg.dataset.ex), a = w ? w.anim : ex && ex.levels[svg.dataset.lv - 1].anim;
     if (a) svg.innerHTML = FIG.render(a, (clock / a.dur) % 1);
   });
   requestAnimationFrame(frame);
 });
+
+const warmFigure = w => `<button class="fig big" data-act="pausefig" aria-label="Animation anhalten oder fortsetzen"><svg viewBox="0 0 240 212" data-ex="${w.id}" data-lv="0">${FIG.render(w.anim, reduce ? 0.45 : (clock / w.anim.dur) % 1)}</svg></button>`;
 
 // ---------- Info-Fenster ----------
 const info = (act, id, extra = '') => `<button class="i" data-act="${act}" data-id="${esc(id)}" ${extra} aria-label="Info">i</button>`;
@@ -210,7 +213,7 @@ function startRun(plan, stage = 'warmup', m = null) {
 }
 function enterStage(stage, m) {
   run.stage = stage; run.m = m;
-  if (stage === 'warmup') setTimer((run.plan.mode === 'tabata' ? D.warmup.tabataMinutes : D.warmup.minutes) * 60);
+  if (stage === 'warmup') { run.m = m && m.k != null ? m : { k: 0 }; setTimer(warmSec(run.m.k)); }
   if (stage === 'main') initMain(m);
   if (stage === 'cool') { run.m = m || { i: 0 }; setTimer(D.stretches[run.m.i][2]); }
   persist(); render(); window.scrollTo(0, 0);
@@ -220,6 +223,15 @@ function nextStage() {
   if (i < ORDER.length - 1) return enterStage(ORDER[i + 1], null);
   const plan = run.plan; S.current = { plan, stage: 'feedback' }; save();
   go('feedback', { plan, easy: [], hard: [] });
+}
+// Warm-up: Schritt 0 ist die Vorbereitung, danach die Übungen
+const warmList = () => WARMUP.filter(w => run.plan.mode !== 'tabata' || !w.skipTabata);
+const warmSec = k => k ? warmList()[k - 1].sec : D.warmup.prep;
+function warmStep(step) {
+  const k = run.m.k + step;
+  if (k > warmList().length) { beep(660, 0.5); return nextStage(); }
+  run.m = { k: Math.max(0, k) }; setTimer(warmSec(run.m.k)); persist(); render(); window.scrollTo(0, 0);
+  beep(990, 0.25);
 }
 const item = i => run.plan.items[i];
 const exOf = it => byId(it.id);
@@ -259,7 +271,13 @@ async function loadTracks() {
 }
 
 const RUN = {
-  warmup: () => `${stepHead('Warm-up', D.modes[run.plan.mode].name)}${timerBlock()}<div class="card"><p>${esc(D.warmup.text)}</p></div>${preview(item(0), 'Danach geht es los mit')}${controls('<button class="btn primary" data-act="next">Weiter zum Training</button>')}`,
+  warmup() {
+    const list = warmList(), k = run.m.k, w = list[Math.max(0, k - 1)], nxt = list[k];
+    return `${stepHead('Warm-up', k ? `${k} von ${list.length}` : 'Matte und Hula-Hoop bereitlegen')}${k ? '' : '<div class="phase">Gleich geht es los</div>'}${timerBlock()}
+      <div class="card"><h2>${esc(w.name)}</h2>${k && w.half ? `<p class="soft">Zur Halbzeit: ${esc(w.half)}</p>` : ''}${warmFigure(w)}<p>${esc(w.text)}</p></div>
+      ${k ? `<p class="soft center">${nxt ? 'Danach: ' + esc(nxt.name) : 'Danach beginnt der Hauptteil'}</p>` : ''}<button class="link" data-act="next">Warm-up überspringen</button>
+      ${controls('<button class="btn" data-act="warmprev">‹ Zurück</button><button class="btn" data-act="warmnext">Weiter ›</button>')}`;
+  },
   cool: () => { const [name, text] = D.stretches[run.m.i]; return `${stepHead('Dehnen', `${run.m.i + 1} von ${D.stretches.length}`)}${timerBlock()}<div class="card"><h2>${esc(name)}</h2><p>${esc(text)}</p></div>${controls(`<button class="btn primary" data-act="stretchnext">${run.m.i === D.stretches.length - 1 ? 'Fertig' : 'Nächste Dehnung'}</button>`)}`; },
   main: () => MAIN[run.plan.mode]()
 };
@@ -326,7 +344,7 @@ function advance(step) {
 }
 function expired() {
   const mode = run.plan.mode;
-  if (run.stage === 'warmup') { beep(880, 0.5); run.total = 0; return; }
+  if (run.stage === 'warmup') return warmStep(1);
   if (run.stage === 'cool') { beep(660, 0.4); run.total = 0; return; }
   if (mode === 'zirkel' || mode === 'emom') return advance(1);
   if (mode === 'amrap') {
@@ -348,6 +366,7 @@ setInterval(() => {
   if (bar) bar.style.width = Math.max(0, Math.min(100, 100 * left / run.total)) + '%';
   const sec = Math.ceil(left);
   if (sec <= 3 && sec > 0 && !run.mark[sec]) { run.mark[sec] = 1; beep(700, 0.08); }
+  if (run.stage === 'warmup' && run.m.k && warmList()[run.m.k - 1].half && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; beep(1200, 0.3); }
   if (run.stage === 'main' && run.plan.mode === 'zirkel') {
     const ph = phases()[run.m.k];
     if (ph.type === 'work' && !run.mark.half && left <= run.total / 2) { run.mark.half = 1; const it = item(ph.i); if (target(exOf(it), it.level).side) beep(1200, 0.3); }
@@ -375,6 +394,8 @@ const ACT = {
   next() { nextStage(); },
   stretchnext() { if (run.m.i >= D.stretches.length - 1) return nextStage(); enterStage('cool', { i: run.m.i + 1 }); },
   pause() { if (run.paused == null) run.paused = remaining(); else { run.end = Date.now() + run.paused * 1000; run.paused = null; } render(); },
+  warmnext() { warmStep(1); },
+  warmprev() { warmStep(-1); },
   skipphase() { advance(1); },
   prevphase() { advance(-1); },
   emomdone() { run.m.done = true; persist(); render(); },

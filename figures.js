@@ -71,17 +71,27 @@ function render(spec, u) {
   const toes = p.toe ? pair(p.toe) : [[13, 2], [13, 2]];
   const leg = (l, t, cls) => line(spec.view === 'side' ? l.concat([[l[2][0] + t[0], l[2][1] + t[1]]]) : l, cls);
   const head = `<circle class="head" cx="${f(j.head[0])}" cy="${f(j.head[1])}" r="11"/>`;
+  // Rücken rund (bend > 0) oder hohl (bend < 0)
+  const torso = () => { if (!p.bend) return line([j.mh, j.ms], 'body');
+    const dx = j.ms[0] - j.mh[0], dy = j.ms[1] - j.mh[1], d = Math.hypot(dx, dy) || 1;
+    const c = [(j.mh[0] + j.ms[0]) / 2 + dy / d * 2 * p.bend, (j.mh[1] + j.ms[1]) / 2 - dx / d * 2 * p.bend];
+    return `<path class="body" d="M${f(j.mh[0])},${f(j.mh[1])} Q${f(c[0])},${f(c[1])} ${f(j.ms[0])},${f(j.ms[1])}"/>`; };
+  // Hula-Hoop: hintere Hälfte vor der Figur zeichnen, vordere danach
+  const hoop = front => { const cx = j.mh[0] + 9 * Math.cos(2 * Math.PI * u), cy = j.mh[1] - 5 + 3 * Math.sin(2 * Math.PI * u);
+    return `<path class="hoop" d="M${f(cx - 38)},${f(cy)} A38,11 0 0 ${front ? 0 : 1} ${f(cx + 38)},${f(cy)}"/>`; };
+  if (spec.hoop) out.push(hoop(false));
   const bands = () => (spec.bands || []).forEach(b => out.push(line(b.map(r => point(j, r)), spec.thick ? 'band thick' : 'band')));
   if (spec.bandsBehind) bands();
   if (side) {
     out.push(leg(j.legB, toes[1], 'far'), line(j.armB, spec.markArms ? 'arm faded' : 'far'));
     if (spec.bells === 2 || spec.bells === 'B') out.push(bell(j.armB[2], 'side'));
-    out.push(line([j.mh, j.ms], 'body'), head, leg(j.legA, toes[0], 'body'), line(j.armA, spec.markArms ? 'arm' : 'body'));
+    out.push(torso(), head, leg(j.legA, toes[0], 'body'), line(j.armA, spec.markArms ? 'arm' : 'body'));
   } else {
-    out.push(line([j.mh, j.ms], 'body'), line(j.sh, 'body'), line(j.hips, 'body'), head,
+    out.push(torso(), line(j.sh, 'body'), line(j.hips, 'body'), head,
       line(j.legA, 'body'), line(j.legB, 'body'), line(j.armA, spec.markArms ? 'arm' : 'body'), line(j.armB, spec.markArms ? 'arm' : 'body'));
   }
   if (!spec.bandsBehind) bands();
+  if (spec.hoop) out.push(hoop(true));
   if (spec.bells) {
     if (spec.bells === 'both') out.push(bell([(j.armA[2][0] + j.armB[2][0]) / 2, (j.armA[2][1] + j.armB[2][1]) / 2], spec.view === 'top' ? 'front' : spec.view));
     else if (spec.bells !== 'B') { out.push(bell(j.armA[2], spec.view)); if (!side) out.push(bell(j.armB[2], spec.view)); }

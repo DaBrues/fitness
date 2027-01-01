@@ -60,7 +60,7 @@ window.DATA = {
   start: { kniebeuge: 2, ausfallschritt: 2, wandsitz: 2, wadenheben: 1, bridge: 2, hueftbeuge: 2, abspreizen: 3, liegestuetz: 3, schulterdruecken: 2,
     brustdruecken: 1, rudern: 2, pullapart: 1, latzug: 1, unterarmstuetz: 2, deadbug: 2, birddog: 2, twist: 2, fahrrad: 2, fersentippen: 1,
     seitstuetz: 1, kniebeuge_druecken: 2, raupe: 1, kreuzheben_rudern: 1 },
-  warmup: { minutes: 10, tabataMinutes: 9, text: 'Das Warm-up wird noch geplant. Bis dahin: locker in Bewegung kommen, zum Beispiel mit dem Hula-Hoop, Schultern kreisen und ein paar leichte Kniebeugen.' },
+  warmup: { prep: 10 },
   stretches: [
     ['Hüftbeuger (je Seite)', 'Ein Knie am Boden, Becken sanft nach vorn schieben, Oberkörper aufrecht.', 60],
     ['Oberschenkel-Rückseite (je Seite)', 'Ferse vorn aufsetzen, Bein fast gestreckt, mit geradem Rücken nach vorn neigen.', 60],

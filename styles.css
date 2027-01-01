@@ -48,6 +48,7 @@ div.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;marg
 /* Strichfiguren */
 .body,.far{fill:none;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.body{stroke:var(--ink)}.far{stroke:var(--far)}.head{fill:var(--ink)}
 .floor{stroke:var(--far);stroke-width:2}.mat{fill:var(--line);opacity:.5}.box{fill:var(--line);stroke:var(--far)}.band{fill:none;stroke:var(--band);stroke-width:3;stroke-linecap:round}.thick{stroke-width:6}
-.weight{fill:var(--weight)}svg .bar{stroke:var(--weight);stroke-width:4;stroke-linecap:round}.plate{stroke:var(--weight);stroke-width:5;stroke-linecap:round}
+.hoop{fill:none;stroke:var(--hoop);stroke-width:5;stroke-linecap:round}.weight{fill:var(--weight)}svg .bar{stroke:var(--weight);stroke-width:4;stroke-linecap:round}.plate{stroke:var(--weight);stroke-width:5;stroke-linecap:round}
 .cap{fill:var(--fix);font-size:12px;font-weight:700}svg .note{fill:var(--soft);font-size:11px;border:0}.heel{fill:none;stroke:var(--weight);stroke-width:2.5}
 .arm{fill:none;stroke:var(--hoop);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.faded{opacity:.5}
+.link{border:0;background:none;color:var(--soft);text-decoration:underline;font:inherit;font-size:14px;display:block;margin:8px auto;cursor:pointer}
